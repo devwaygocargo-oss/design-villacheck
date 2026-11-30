@@ -1,5 +1,6 @@
 import {useUiLanguage} from './uiLanguage';
 import { useEffect, useState } from "react";
+import { homepageMetadata } from "./site-metadata";
 const pages = new Set(["admin-tickets","admin-audit-log","user-membership","owner-membership","admin-membership","business-owner-workspace","admin-archived-villas","not-found","admin-villa-page","admin-advertising","admin-reviews","admin-owner-verification","admin-receiving-bank","admin-approved-villas","admin-verify","admin-pending-villas","admin-login","admin-cms", "cms-page", "user-registration", "admin-users", "admin-leads", "admin-settings", "admin-payments", "admin-subscriptions", "home", "directory", "detail", "scan", "verify", "pricing", "login", "about", "verification-standard", "articles", "article-detail", "owner-guide", "help", "contact", "privacy", "terms", "social-facebook", "social-instagram", "social-line", "gallery", "owner-auth", "owner-registration", "owner-information", "owner-onboarding-villa", "package-confirmation", "owner-select-villa", "package-request-pending", "owner-profile", "owner-dashboard", "owner-villas", "owner-villa-detail", "owner-villa-edit", "owner-add-villa", "owner-preview", "owner-pending", "owner-analytics", "owner-reports", "owner-package", "user-profile", "user-dashboard", "user-checks", "user-check-detail", "user-reports", "user-report-detail", "user-precheck", "user-check-success", "villa-report", "villa-report-success", "admin-dashboard", "admin-owners", "admin-villas", "admin-checks", "admin-reports", "admin-qr", "admin-packages"]);
 const adminReturnKey="villacheck-admin-return";
 const returnableAdmin=(page:string)=>pages.has(page)&&page.startsWith("admin-")&&!["admin-login","admin-verify","admin-villa-page"].includes(page);
@@ -28,7 +29,22 @@ export function usePageNavigation<T extends string>() {
   useEffect(()=>{
     let focused=false;
     const meaningful=(node:HTMLElement)=>!node.closest("[data-villacheck-loading]")&&!/^(กำลังโหลด|Loading|Please wait)/i.test(node.textContent?.trim()||"");
-    const sync=()=>{const target=[...document.querySelectorAll<HTMLElement>("main h1, .portal-content h1")].find(meaningful)||[...document.querySelectorAll<HTMLElement>("main h2, .portal-content h2")].find(meaningful);if(!target)return;const title=(target.textContent?.trim().slice(0,100)||"VillaCheck")+" | VillaCheck";if(document.title!==title)document.title=title;if(!focused){focused=true;target.setAttribute("tabindex","-1");target.focus({preventScroll:true});}};
+    const sync = () => {
+      const target = [...document.querySelectorAll<HTMLElement>("main h1, .portal-content h1")].find(meaningful)
+        || [...document.querySelectorAll<HTMLElement>("main h2, .portal-content h2")].find(meaningful);
+      if (!target) return;
+
+      const isHomepage = window.location.pathname === "/" && location.page === "home";
+      const title = isHomepage
+        ? homepageMetadata.title
+        : (target.textContent?.trim().slice(0, 100) || "VillaCheck") + " | VillaCheck";
+      if (document.title !== title) document.title = title;
+      if (!focused) {
+        focused = true;
+        target.setAttribute("tabindex", "-1");
+        target.focus({ preventScroll: true });
+      }
+    };
     // Hash routes share one Next page. Keep its title aligned after asynchronous
     // headings and Next metadata hydration without moving focus a second time.
     const content=new MutationObserver(sync),metadata=new MutationObserver(sync);content.observe(document.body,{childList:true,subtree:true,characterData:true});metadata.observe(document.head,{childList:true,subtree:true,characterData:true});const frame=requestAnimationFrame(sync);

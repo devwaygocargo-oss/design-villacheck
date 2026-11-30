@@ -3,6 +3,7 @@ import {localizeArticle,articleContentBlocks} from "./articleContent";
 import type {BannerEnglish} from "./BannerEnglishEditor";
 import {usePublicLanguage} from "./publicLanguage";
 import {cmsPublishStorageKey} from "./cms-publish-sync"
+import { homepageMetadata } from "./site-metadata"
 import {presentationConfig,copyDefaults} from "../server/cms-presentation.mjs"
 import {
   Children,
@@ -185,15 +186,16 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       const params = new URLSearchParams(window.location.hash.slice(1)),
         page = params.get("page"),
         item = params.get("item")
+      const isHomepage = window.location.pathname === "/" && (!page || page === "home")
       const info =
         page === "article-detail"
           ? content.articles.find((a) => a.id === item || a.title === item)
           : content.pages.find(
               (p) => p.slug === (page === "cms-page" ? item : page),
             )
-      document.title = info
-        ? `${info.title} | ${content.site.name}`
-        : content.site.name
+      document.title = isHomepage
+        ? homepageMetadata.title
+        : info ? `${info.title} | ${content.site.name}` : content.site.name
       let meta = document.querySelector<HTMLMetaElement>(
         'meta[name="description"]',
       )
@@ -202,7 +204,9 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
         meta.name = "description"
         document.head.append(meta)
       }
-      meta.content = info?.description || content.site.description
+      meta.content = isHomepage
+        ? homepageMetadata.description
+        : info?.description || content.site.description
       document.querySelectorAll('meta[name="description"]').forEach((element,index)=>{if(index>0)element.remove();})
     }
     update()
