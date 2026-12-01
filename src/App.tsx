@@ -14,7 +14,6 @@ import {publishedProvinces} from "./publishedProvinces";
 import {localeTag} from "./uiLanguage";
 import {translateMenu} from "./menuLanguage";
 import LanguageSwitcher,{usePublicLanguage} from "./publicLanguage";
-import HomeMarketingImage from "./HomeMarketingImage";
 import DemoPhoto from "./DemoPhoto"
 import {onPublicVillaRefresh} from "./publicVillaRefresh";
 import {useCopy,usePresentation} from "./cms";
@@ -28,7 +27,7 @@ import {publicVillaHref, qrReference as parseQrReference} from "./qrReference";
 import {propertySearchHref, readPropertySearch, safePropertySearchReturn, type PropertySearch} from "./public-search";
 import HomeBanner from "./HomeBanner";
 import DemoNotice from "./DemoNotice";
-import { CmsProvider, CmsBlocks, CmsHomeLayout, useCms } from "./cms";
+import { CmsProvider, CmsBlocks, useCms } from "./cms";
 import type { Account } from "./merchantStore";
 import { api, ApiError, currentAccount, logout } from "./api";
 import ProvinceExplorer from "./ProvinceExplorer";
@@ -159,13 +158,14 @@ function Header({ page, go, account, preview=false, unified=false }: { page: Pag
     if(!preview)go(next);
   };
 
-  return <header className="header">
+  return <header className="header vc-v2-header">
     <div className="container nav">
       <HomeLogoLink className="logo-button" onNavigate={() => navigate("home")}/>
       <nav id="public-menu" className={mobileMenuOpen ? "mobile-open" : ""}>
         {publicNavigation(navigation).filter(n=>n.visible && !(unified&&/^#page=(?:owner-auth|owner-registration)(?:&|$)/.test(n.href)) && !(account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href))).map(n=><button key={n.id} className={n.href===`#page=${page}`?"active":""} onClick={()=>{if(preview)return;setMobileMenuOpen(false);if(n.href==="#how"){showHowItWorks();}else if(n.href.startsWith("https:")){window.open(n.href,"_blank","noopener,noreferrer");}else{if(account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href)) go(accountHome(account)); else window.location.hash=n.href;}}}>{account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href) ? menuText(accountLabel(account)) : menuText(n.label)}</button>)}
+        <div className="vc-v2-mobile-languages"><LanguageSwitcher compact/></div>
       </nav>
-      <div className="nav-actions"><LanguageSwitcher/>{account && <div className="nav-account" ref={accountMenu}><button className="outline-button nav-account-button" title={`${account.name} · ${accountLabel(account)}`} aria-expanded={accountMenuOpen} aria-controls="account-dropdown" onClick={() => setAccountMenuOpen(open => !open)}><span className="nav-session-status" role="status"><span aria-hidden="true">●</span> {menuText(uiText("เข้าสู่ระบบอยู่"))}</span><strong>{menuText(accountLabel(account))} <span aria-hidden="true">▾</span></strong></button>{accountMenuOpen && <div id="account-dropdown" className="account-dropdown"><strong>{account.name}</strong><button onClick={() => navigate(accountHome(account))}>{locale==="en"?"Go to account":uiText("ไปยังบัญชี")}</button><button disabled={loggingOut} onClick={() => void signOut()}>{menuText(loggingOut ? uiText("กำลังออกจากระบบ…") : uiText("ออกจากระบบ"))}</button>{logoutError && <p role="alert">{logoutError}</p>}</div>}</div>}<button aria-label={menuText(t("header.qr"))} className="outline-button nav-qr-button" onClick={() => navigate("scan")}><Icon name="qr" size={17} /><span>{menuText(t("header.qr"))}</span></button><button className="mobile-menu-button" aria-label={menuText(mobileMenuOpen ? uiText("ปิดเมนู") : uiText("เปิดเมนู"))} aria-expanded={mobileMenuOpen} aria-controls="public-menu" onClick={() => setMobileMenuOpen(open => !open)}><Icon name={mobileMenuOpen ? "close" : "menu"} size={22} /></button></div>
+      <div className="nav-actions"><div className="vc-v2-desktop-languages"><LanguageSwitcher compact/></div>{account && <div className="nav-account" ref={accountMenu}><button className="outline-button nav-account-button" title={`${account.name} · ${accountLabel(account)}`} aria-expanded={accountMenuOpen} aria-controls="account-dropdown" onClick={() => setAccountMenuOpen(open => !open)}><span className="nav-session-status" role="status"><span aria-hidden="true">●</span> {menuText(uiText("เข้าสู่ระบบอยู่"))}</span><strong>{menuText(accountLabel(account))} <span aria-hidden="true">▾</span></strong></button>{accountMenuOpen && <div id="account-dropdown" className="account-dropdown"><strong>{account.name}</strong><button onClick={() => navigate(accountHome(account))}>{locale==="en"?"Go to account":uiText("ไปยังบัญชี")}</button><button disabled={loggingOut} onClick={() => void signOut()}>{menuText(loggingOut ? uiText("กำลังออกจากระบบ…") : uiText("ออกจากระบบ"))}</button>{logoutError && <p role="alert">{logoutError}</p>}</div>}</div>}<button aria-label={menuText(t("header.qr"))} className="primary-button nav-qr-button" onClick={() => navigate("scan")}><Icon name="qr" size={17} /><span>{menuText(t("header.qr"))}</span></button><button className="mobile-menu-button" aria-label={menuText(mobileMenuOpen ? uiText("ปิดเมนู") : uiText("เปิดเมนู"))} aria-expanded={mobileMenuOpen} aria-controls="public-menu" onClick={() => setMobileMenuOpen(open => !open)}><Icon name={mobileMenuOpen ? "close" : "menu"} size={22} /></button></div>
     </div>
   </header>;
 }
@@ -186,46 +186,42 @@ function VillaCard({villa,href,preview=false}: {villa:DirectoryVilla;href:string
 }
 
 function Home({ go, onSearch }: { go: (p: Page, item?: string) => void; onSearch: (query: string, province: string) => void }) {
-  const {home}=useCms();const {locale}=usePublicLanguage();const t=useCopy(),presentation=usePresentation();
-  const section=(id:string)=>home.sections.find(s=>s.id===id)!;
-  return <CmsHomeLayout>
-    <section className="home-discovery"><HomeShortcuts go={go} onSearch={onSearch}/><HomeBanner/></section>
-    <div />
-    <section className="section how-section" id="how">
-      <div className="container">
-        <div className="timeline-head"><div><span className="kicker">{t("home.journeyKicker")}</span><h2 className="cms-prose">{uiText(section("how").title)}</h2></div><p className="cms-prose">{uiText(section("how").description)}</p></div>
-        <div className="home-service-grid">
-          {presentation.services.filter(item=>item.visible).map((item,index)=><a key={item.id} className="home-service-card" href={item.href} {...(item.href.startsWith("https:")?{target:"_blank",rel:"noopener noreferrer"}:{})}><div className={`home-service-art home-service-art-0${index%3+1}`}>{(locale==="en"?item.imageEn:item.image)?<img src={locale==="en"?item.imageEn:item.image} alt="" loading="lazy"/>:<><span>{item.number}</span><Icon name={item.icon as IconName} size={46}/><i aria-hidden="true"/></>}</div><div className="home-service-body"><h3>{uiText(item.title)}</h3><p>{uiText(item.description)}</p><span>{uiText(item.label)} <Icon name="arrow" size={16}/></span></div></a>)}
-        </div>
-      </div>
-    </section>
-
-    <ProvinceExplorer onSearch={onSearch} />
-
-    <HomeVillaShowcase onSearch={onSearch}/>
-
-    <HomeNews go={go}/>
-
-    <section className="section home-feature-banner home-feature-qr">
-      <div className="container home-feature-layout">
-        <div className="home-feature-image"><HomeMarketingImage kind="qr" src={section("qr").image}/><div className="home-feature-image-note"><Icon name="qr" size={26}/><div><small>{uiText("ข้อมูลประกอบการตัดสินใจ")}</small><strong>{t("home.qrNote")}</strong></div></div></div>
-        <div className="home-feature-copy"><span className="kicker">{uiText("สแกนและตรวจสอบ")}</span><h2 className="cms-prose">{uiText(section("qr").title)}</h2><p>{section("qr").description === "QR ของ VillaCheck เชื่อมผู้เดินทางกับข้อมูลตรวจสอบล่าสุด โดยไม่พาเข้าสู่ขั้นตอนจองหรือชำระเงิน" ? uiText("สแกน QR เพื่อดูข้อมูลที่พัก สถานะ และวันที่ตรวจสอบล่าสุดในหน้าเดียว โดยไม่เปิดเผยเอกสารส่วนบุคคล") : uiText(section("qr").description)}</p><ul><li><Icon name="check" size={17}/>{t("home.qrBullet1")}</li><li><Icon name="check" size={17}/>{t("home.qrBullet2")}</li><li><Icon name="check" size={17}/>{t("home.qrBullet3")}</li></ul><a className="primary-button" href={presentation.cta.qr}>{uiText("สแกน QR ดูข้อมูลที่พัก")} <Icon name="arrow" size={17}/></a></div>
-      </div>
-    </section>
-    <section className="section home-feature-banner home-feature-merchant">
-      <div className="container home-feature-layout">
-        <div className="home-feature-image"><HomeMarketingImage kind="merchant" src={section("merchant").image}/><div className="home-feature-image-note"><Icon name="shield" size={26}/><div><small>{uiText("ข้อมูลที่พักอย่างเป็นระบบ")}</small><strong>{t("home.ownerNote")}</strong></div></div></div>
-        <div className="home-feature-copy"><span className="kicker">{uiText("สำหรับเจ้าของที่พัก")}</span><h2 className="cms-prose">{uiText(section("merchant").title)}</h2><p>{section("merchant").description === "เปลี่ยนความมั่นใจให้เป็นโอกาสทางธุรกิจ ด้วย Trust Profile, QR Verification และข้อมูลเชิงลึกที่ช่วยให้ลูกค้าตัดสินใจง่ายขึ้น" ? uiText("จัดข้อมูลที่พักให้ครบ ส่งหลักฐานให้ผู้ดูแลพิจารณา และแบ่งปันหน้าข้อมูลผ่าน QR เพื่อให้ผู้สนใจตรวจสอบได้อย่างมั่นใจ") : uiText(section("merchant").description)}</p><div className="home-merchant-tools"><span><Icon name="shield" size={17}/>{uiText("หน้าข้อมูลที่พัก")}</span><span><Icon name="qr" size={17}/>{uiText("QR สำหรับตรวจสอบ")}</span><span><Icon name="chart" size={17}/>{uiText("ข้อมูลประกอบการจัดการ")}</span></div><a className="primary-button" href={presentation.cta.merchant}>{uiText("เริ่มต้นสำหรับเจ้าของที่พัก")} <Icon name="arrow" size={17}/></a></div>
-      </div>
-    </section>
-
-    <div />
+  const {home}=useCms();
+  const {locale}=usePublicLanguage();
+  const en=locale==="en";
+  const steps=[
+    {icon:"search", href:"/search", title:en?"Find or scan":"ค้นหาหรือสแกน", detail:en?"Use the property name, link or QR code you received.":"ใช้ชื่อที่พัก ลิงก์ หรือ QR ที่ได้รับ"},
+    {icon:"shield", href:"/#page=verification-standard", title:en?"Read the three checks":"อ่านผลตรวจ 3 เรื่อง", detail:en?"Review the property QR, owner and receiving account.":"ดูสถานะ QR ที่พัก ตัวตนเจ้าของ และบัญชีรับเงิน"},
+    {icon:"qr", href:"/#page=user-precheck", title:en?"Compare the account":"เทียบเลขบัญชี", detail:en?"Compare the number you received with the registry.":"เทียบเลขที่ได้รับกับทะเบียนของที่พัก"},
+  ] as const;
+  const visible=(id:string)=>home.sections.find(section=>section.id===id)?.visible!==false;
+  return <main className="vc-v2-home">
+    {visible("hero")&&<HomeShortcuts go={go} onSearch={onSearch}/>}
+    {visible("how")&&<section className="vc-v2-section container" id="how">
+      <h2>{en?"Check before paying in 3 steps":"ตรวจก่อนโอน ใน 3 ขั้น"}</h2>
+      <div className="vc-v2-steps">{steps.map(step=><a key={step.href} href={step.href}><span className="vc-v2-step-icon"><Icon name={step.icon} size={25}/></span><div><h3>{step.title}</h3><p>{step.detail}</p></div></a>)}</div>
+    </section>}
+    {visible("showcase")&&<HomeVillaShowcase onSearch={onSearch}/>}
+    {visible("provinces")&&<ProvinceExplorer onSearch={onSearch}/>}
+    {visible("qr")&&<section className="vc-v2-section container" aria-labelledby="vc-v2-meaning">
+      <h2 id="vc-v2-meaning">{en?"What the checks tell you":"ผลตรวจแต่ละเรื่องบอกอะไร"}</h2>
+      <dl className="vc-v2-meaning">
+        <div><dt>{en?"Property QR":"QR ที่พัก"}</dt><dd>{en?"Shows whether the property's registry code is active.":"บอกว่ารหัสทะเบียนที่พักยังใช้งานได้หรือไม่"}</dd></div>
+        <div><dt>{en?"Property owner":"ตัวตนเจ้าของ"}</dt><dd>{en?"Shows the status of the evidence submitted for review.":"บอกสถานะหลักฐานที่ส่งให้ทีมตรวจ"}</dd></div>
+        <div><dt>{en?"Receiving account":"บัญชีรับเงิน"}</dt><dd>{en?"Shows whether a record is on file and whether it has been verified.":"บอกว่ามีบัญชีในทะเบียน และยืนยันแล้วหรือยัง"}</dd></div>
+      </dl>
+      <p className="vc-v2-disclosure">{en?"Use the results alongside the official booking channel. VillaCheck does not guarantee a booking or receive payments for a property.":"ใช้ผลประกอบการตรวจช่องทางจองทางการ VillaCheck ไม่รับประกันการจองและไม่รับเงินแทนที่พัก"} <a href="/#page=verification-standard">{en?"Read the verification standard":"อ่านมาตรฐานการตรวจสอบ"}</a></p>
+    </section>}
+    {visible("merchant")&&<section className="container vc-v2-owner"><div><h2>{en?"Manage your property in VillaCheck":"ลงทะเบียนที่พักกับ VillaCheck"}</h2><p>{en?"Submit evidence for review and share your public property profile with a QR code.":"ส่งหลักฐานให้ทีมตรวจและแชร์หน้าโปรไฟล์ที่พักผ่าน QR ให้ลูกค้าตรวจสอบได้"}</p><a className="primary-button" href="/#page=owner-auth">{en?"Get started":"เริ่มต้นสำหรับเจ้าของที่พัก"}</a></div><ul><li>{en?"Add property information":"เพิ่มข้อมูลที่พัก"}</li><li>{en?"Submit documents for review":"ส่งเอกสารให้ทีมตรวจ"}</li><li>{en?"Share your property's QR":"แชร์ QR ของที่พัก"}</li></ul></section>}
+    {visible("news")&&<HomeNews go={go}/>}
+    <HomeBanner campaignsOnly/>
     <div className="container"><CmsBlocks blocks={home.blocks}/></div>
-  </CmsHomeLayout>;
+  </main>;
 }
 
 function Directory({ preview = false }: { preview?: boolean }) {
   const t=useCopy();
+  const en=getLocale()==="en";
   const resultsHeading=useRef<HTMLHeadingElement>(null);
   const [filters,setFilters]=useState(()=>readPropertySearch(preview?undefined:new URLSearchParams(window.location.pathname==="/search"?window.location.search:window.location.hash.slice(1))));
   const {query,province,status,guests,sort}=filters;
@@ -249,18 +245,18 @@ function Directory({ preview = false }: { preview?: boolean }) {
     .filter(v => !status || v.status === status)
     .filter(v => !guests || (guests === "unknown" ? v.guestCapacity == null : v.guestCapacity != null && (guests === "small" ? v.guestCapacity <= 8 : guests === "medium" ? v.guestCapacity >= 9 && v.guestCapacity <= 14 : v.guestCapacity >= 15)))
     .sort((a, b) => sort === "A–Z" ? a.name.localeCompare(b.name) : Date.parse(b.createdAt)-Date.parse(a.createdAt));
-  return <main className="page-bg">
+  return <main className="page-bg vc-v2-directory">
     <div className="page-hero container"><span className="kicker">{t("directory.kicker")}</span><h1>{t("directory.title")}</h1><p>{t("directory.description")}</p></div>
     <form role="search" className="container filter-panel" onSubmit={e=>{e.preventDefault();resultsHeading.current?.focus();}}>
-      <label className="wide"><span>{t("directory.search")}</span><div><Icon name="search" /><input maxLength={120} value={query} onChange={e=>changeFilters({query:e.target.value})} placeholder={t("directory.placeholder")} /></div></label>
-      <label><span>{uiText("จังหวัด")}</span><div><Icon name="pin" /><select value={province} onChange={e=>changeFilters({province:e.target.value})}><option value="">{uiText("ทุกจังหวัด")}</option>{provinces.map(item => <option key={item} value={item}>{provinceName(item,getLocale())}</option>)}</select></div></label>
+      <label className="wide"><span>{t("directory.search")}</span><div><Icon name="search" /><input aria-label={t("directory.search")} maxLength={120} value={query} onChange={e=>changeFilters({query:e.target.value})} placeholder={t("directory.placeholder")} /></div></label>
+      <label><span>{uiText("จังหวัด")}</span><div><Icon name="pin" /><select aria-label={en?"Province":"จังหวัด"} value={province} onChange={e=>changeFilters({province:e.target.value})}><option value="">{uiText("ทุกจังหวัด")}</option>{provinces.map(item => <option key={item} value={item}>{provinceName(item,getLocale())}</option>)}</select></div></label>
       <label><span>{uiText("จำนวนผู้พัก")}</span><div><Icon name="users" /><select aria-label={uiText("จำนวนผู้พัก")} value={guests} onChange={e=>changeFilters({guests:e.target.value})}><option value="">{uiText("ไม่จำกัด")}</option><option value="small">{uiText("1–8 คน")}</option><option value="medium">{uiText("9–14 คน")}</option><option value="large">{uiText("15 คนขึ้นไป")}</option><option value="unknown">{uiText("ยังไม่ระบุ")}</option></select></div></label>
-      <label><span>{getLocale()==="en"?"QR status":"สถานะ QR"}</span><div><Icon name="shield" /><select value={status} onChange={e=>changeFilters({status:e.target.value})}><option value="">{uiText("ทุกสถานะ")}</option><option value={"ตรวจสอบข้อมูลแล้ว"}>{getLocale()==="en"?"QR active":"QR ใช้งานได้"}</option><option value={"รอตรวจสอบ"}>{uiText("รอตรวจสอบ")}</option></select></div></label>
+      <label><span>{getLocale()==="en"?"QR status":"สถานะ QR"}</span><div><Icon name="shield" /><select aria-label={en?"QR status":"สถานะ QR"} value={status} onChange={e=>changeFilters({status:e.target.value})}><option value="">{uiText("ทุกสถานะ")}</option><option value={"ตรวจสอบข้อมูลแล้ว"}>{getLocale()==="en"?"QR active":"QR ใช้งานได้"}</option><option value={"รอตรวจสอบ"}>{uiText("รอตรวจสอบ")}</option></select></div></label>
       <button className="primary-button" type="submit"><Icon name="search" size={18} />{uiText("ค้นหา")}</button>
     </form>
     <section className="container directory-results">
       <div className="results-head"><div><h2 ref={resultsHeading} tabIndex={-1}>{getLocale()==="en"?"Property search results":"ผลการค้นหาที่พัก"}</h2><p>{uiText("แสดง ")}{filtered.length}{uiText(" รายการ")}</p></div><select aria-label={uiText("เรียงลำดับ")} value={sort} onChange={e=>changeFilters({sort:e.target.value})}><option value="ล่าสุด">{uiText("อัปเดตล่าสุด")}</option><option value={"A–Z"}>A–Z</option></select></div>
-      {directoryLoading ? <p role="status">{uiText("กำลังโหลดที่พัก…")}</p> : directoryError ? <div className="empty-results"><p role="alert">{uiText("โหลดข้อมูลที่พักไม่สำเร็จ")}</p><button className="outline-button" onClick={()=>setDirectoryRefresh(n=>n+1)}>{uiText("ลองอีกครั้ง")}</button></div> : filtered.length ? <div className="villa-grid directory-grid">{filtered.map(v => <div key={v.qr}><VillaCard villa={v} href={publicVillaHref(v.qr,v.nameEn||v.name,searchHref)} preview={preview} /></div>)}</div> : <div className="empty-results"><strong>{uiText("ไม่พบ Villa ที่ตรงกับการค้นหา")}</strong><p>{uiText("ลองเปลี่ยนคำค้นหาหรือจังหวัด")}</p><button className="outline-button" onClick={()=>changeFilters(readPropertySearch())}>{uiText("ล้างตัวกรอง")}</button></div>}
+      {directoryLoading ? <div className="villa-grid directory-grid" role="status" aria-label={en?"Loading properties":"กำลังโหลดที่พัก"}>{[0,1,2].map(i=><div className="vc-v2-directory-skeleton" key={i} aria-hidden="true"/>)}</div> : directoryError ? <div className="empty-results"><p role="alert">{uiText("โหลดข้อมูลที่พักไม่สำเร็จ")}</p><button className="outline-button" onClick={()=>setDirectoryRefresh(n=>n+1)}>{uiText("ลองอีกครั้ง")}</button></div> : filtered.length ? <div className="villa-grid directory-grid">{filtered.map(v => <div key={v.qr}><VillaCard villa={v} href={publicVillaHref(v.qr,v.nameEn||v.name,searchHref)} preview={preview} /></div>)}</div> : <div className="empty-results vc-v2-directory-empty"><strong>{en?"No matching property in the registry":"ไม่พบที่พักที่ตรงกับการค้นหา"}</strong><ul><li>{en?"Try the name in Thai or English, or clear the filters.":"ลองชื่อภาษาไทยหรืออังกฤษ หรือล้างตัวกรอง"}</li><li>{en?"Ask for the property's VillaCheck QR and scan it.":"ขอ QR ของที่พักแล้วลองสแกน"}</li><li>{en?"Confirm the official booking contact before paying.":"ยืนยันช่องทางจองทางการก่อนโอนมัดจำ"}</li></ul><div className="vc-v2-directory-empty-actions"><button className="outline-button" onClick={()=>changeFilters(readPropertySearch())}>{uiText("ล้างตัวกรอง")}</button><a href="/#page=scan">{en?"Scan QR":"สแกน QR"}</a><a href="/#page=owner-guide">{en?"Register a property":"แนะนำที่พักให้ลงทะเบียน"}</a></div></div>}
     </section>
   </main>;
 }

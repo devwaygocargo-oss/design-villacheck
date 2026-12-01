@@ -7,6 +7,7 @@ import "../src/refinements.css";
 import "../src/design-system.css";
 import "../src/responsive.css";
 import "../src/brand.css";
+import "../src/design-direction-v2.css";
 const lineSeed = localFont({
  src: [
   { path: "../src/assets/fonts/line-seed-sans-th/LINESeedSansTH_W_Rg.woff2", weight: "400", style: "normal" },

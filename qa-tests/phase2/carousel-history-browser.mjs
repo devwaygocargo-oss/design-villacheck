@@ -43,7 +43,7 @@ try {
   for(const [width,offset] of [[320,0],[390,3],[1440,7]]) {
     const eligible=Array.from({length:12},(_,i)=>banner('campaign-'+(1+(i+offset)%12),i===0?{endsAt:boundary}:{}));
     ads=[...eligible,banner('starts-later',{startsAt:boundary}),banner('expired',{endsAt:new Date(start-1000).toISOString()}),banner('unapproved',{approved:false}),banner('ineligible',{eligible:false})];
-    const expected=['villacheck-intro',...eligible.map(item=>item.id)];
+    const expected=eligible.map(item=>item.id);
     const context=await browser.newContext({viewport:{width,height:844},reducedMotion:'no-preference'});
     try {
       await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
@@ -72,20 +72,23 @@ try {
       const room=await hero.evaluate(el=>{
         const bounds=el.getBoundingClientRect(),ctrl=el.querySelector('.vc-banner-pause').getBoundingClientRect();
         const dot=el.querySelector('[aria-current=true]').getBoundingClientRect(),track=el.querySelector('.vc-banner-dots'),strip=track.getBoundingClientRect();
-        return {viewport:document.documentElement.clientWidth,documentWidth:document.documentElement.scrollWidth,bannerRight:bounds.right,
+        const overflow=[...document.querySelectorAll('main *')].filter(node=>node.clientWidth&&node.getBoundingClientRect().right>innerWidth+1).slice(0,14).map(node=>[node.tagName,node.getAttribute('class'),Math.round(node.getBoundingClientRect().right)]);
+        return {viewport:document.documentElement.clientWidth,documentWidth:document.documentElement.scrollWidth,bannerRight:bounds.right,overflow,
           toggleWithin:ctrl.left>=bounds.left-1&&ctrl.right<=bounds.right+1&&ctrl.top>=bounds.top-1&&ctrl.bottom<=bounds.bottom+1,
           stripScrolled:track.scrollWidth>track.clientWidth&&track.scrollLeft>0,dotVisible:dot.left>=strip.left-1&&dot.right<=strip.right+1};
       });
       assert.ok(room.documentWidth<=room.viewport+1&&room.bannerRight<=room.viewport+1&&room.toggleWithin&&room.stripScrolled&&room.dotVisible,JSON.stringify({width,...room}));
-      await page.getByRole('button',{name:'ภาษาอังกฤษ',exact:true}).first().click();
+      if(width<=1050) await page.locator('.mobile-menu-button').click();
+      await page.getByRole('button',{name:'ภาษาอังกฤษ',exact:true}).filter({visible:true}).click();
+      if(width<=1050) await page.locator('.mobile-menu-button').click();
       const english=picture(expected.at(-1)+'-en'+(width<768?'-mobile':''));
       await page.waitForFunction(want=>{const img=document.querySelector('.vc-banner .active img');return img?.naturalWidth>0&&new URL(img.currentSrc).pathname===want;},english);
       assert.equal(await current(),expected.at(-1),'selected campaign survives locale change');
       await dots.first().click();await page.clock.fastForward(120_000);
       await slides.filter({hasText:'EN starts-later'}).waitFor({state:'attached'});
-      const scheduled=[expected[0],...expected.slice(2),'starts-later'];
+      const scheduled=[...expected.slice(1),'starts-later'];
       assert.deepEqual(await slides.evaluateAll(rows=>rows.map(el=>el.dataset.bannerId)),scheduled);
-      assert.equal(await current(),expected[0],'intro stays selected during a schedule refresh');
+      assert.equal(await current(),scheduled[0],'the first eligible campaign replaces the expired selection');
       await page.reload();
       await dots.nth(scheduled.length-1).waitFor({state:'attached'});
       assert.ok(await toggle.isDisabled(),'initial reduced-motion preference at '+width);

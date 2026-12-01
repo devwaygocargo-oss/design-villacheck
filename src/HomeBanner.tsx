@@ -11,7 +11,7 @@ import { api } from "./api"
 import type { HomeBannerItem } from "./cms"
 import { useCms,usePresentation } from "./cms"
 import {discoveryDefaults} from "../server/cms-home-config.mjs";
-export default function HomeBanner() {
+export default function HomeBanner({campaignsOnly=false}:{campaignsOnly?:boolean}={}) {
   const {locale}=usePublicLanguage();
   const { home } = useCms()
   const discovery={...discoveryDefaults,...home.discovery};
@@ -45,7 +45,7 @@ export default function HomeBanner() {
   const scheduled=carouselBanners(home,presentation,advertisements,now);
   const fallback=introBanner({...home,title:home.title?.trim()?home.title:cmsDefaults.home.title,description:home.description?.trim()?home.description:cmsDefaults.home.description,introImage:"/illustrations/qr-evidence.svg",introMobileImage:"",introVisible:true,en:{...home.en,title:home.en?.title?.trim()||translateUi(cmsDefaults.home.title,"en"),description:home.en?.description?.trim()||translateUi(cmsDefaults.home.description,"en")}});
   const planned=scheduled.length||home.sections?.find(s=>s.id==="hero")?.visible===false||home.introVisible===false?scheduled:[fallback];
-  const slides: HomeBannerItem[] = planned.map((banner:HomeBannerItem)=>localizedBanner(banner.id==="villacheck-intro"&&!banner.title?.trim()&&!banner.description?.trim()&&(!banner.image||banner.image==="/villa-placeholder.svg")?fallback:banner,locale))
+  const slides: HomeBannerItem[] = planned.filter(banner=>!campaignsOnly||banner.id!=="villacheck-intro").map((banner:HomeBannerItem)=>localizedBanner(banner.id==="villacheck-intro"&&!banner.title?.trim()&&!banner.description?.trim()&&(!banner.image||banner.image==="/villa-placeholder.svg")?fallback:banner,locale))
   const [readyImages, setReadyImages] = useState<Set<string>>(()=>new Set())
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)

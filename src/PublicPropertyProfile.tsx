@@ -1,10 +1,10 @@
 import type {PublicVillaFacts} from "../server/public-villa-facts";
-import {useState} from "react";
+import {useEffect, useId, useRef, useState} from "react";
 import {provinceName} from "../server/thai-provinces.mjs";
 import type {Page} from "./prototype";
-import PropertyDetails,{type Details} from "./PropertyDetails";
+import PropertyDetails, {type Details} from "./PropertyDetails";
 import PropertyMedia from "./PropertyMedia";
-import PropertyTrust,{type TrustSummary} from "./PropertyTrust";
+import PropertyTrust, {type TrustSummary} from "./PropertyTrust";
 import Reviews from "./Reviews";
 import {propertyName} from "./propertyNames";
 import {useUiLanguage} from "./uiLanguage";
@@ -16,76 +16,158 @@ export type VerificationVilla = Pick<PublicVillaFacts,"province"> & Partial<Omit
   verificationLevel:string; premiumBanner:boolean; basicVerificationNotice?:string|null; trialUnlimited?:boolean;
   ownerVerificationRequired?:boolean; ownerVerification?:{status:string;reviewedAt:string;method:string}|null;
   reviewedAt?:string|null; expires:string; photoUploadedAt?:string|null; photoTakenAt?:string|null; photoReviewedAt?:string|null;
+  maskedPhone?:string|null; maskedBankAccount?:string|null;
   bankName?:string; accountName?:string; accountNumber?:string; phone?:string;
 };
 
 type Props={villa:VerificationVilla|null;loading:boolean;error:string;reference:string;go:(page:Page,item?:string)=>void;onBack:()=>void;onRetry:()=>void;preview?:boolean};
 
+const icons = {
+  back:<path d="M20 12H4m7-7-7 7 7 7"/>,
+  pin:<><path d="M12 21s7-6.4 7-12a7 7 0 0 0-14 0c0 5.6 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></>,
+  guestCapacity:<><circle cx="9" cy="8" r="3.2"/><path d="M2 20c0-3.8 3.2-6 7-6s7 2.2 7 6m0-15a3.3 3.3 0 0 1 0 6m2 3c2.4.8 4 2.7 4 5"/></>,
+  bedrooms:<><path d="M3 18V6m0 7h18v5m0-5v-1a3 3 0 0 0-3-3h-7v4"/><circle cx="7" cy="10" r="1.7"/></>,
+  bathrooms:<><path d="M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zm2 7-1 2m13-2 1 2M6 12V5a2 2 0 0 1 4 0v1"/></>,
+  map:<><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zm6-3v15m6-12v15"/></>,
+  share:<><path d="M12 15V3m-4 4 4-4 4 4M5 11v8h14v-8"/></>,
+  card:<><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M3 9h18M6 15h4"/></>,
+  shield:<><path d="m12 3 8 3v6c0 4.3-4.7 7.8-8 9-3.3-1.2-8-4.7-8-9V6z"/><path d="m8.8 12 2.2 2.3 4.4-4.6"/></>,
+  close:<path d="m6 6 12 12M18 6 6 18"/>,
+};
+function ProfileIcon({name}: {name:keyof typeof icons}) {
+  return <svg className="vc-profile-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{icons[name]}</svg>;
+}
+function validDate(value?:string|null):value is string {
+  return Boolean(value && Number.isFinite(Date.parse(value)));
+}
+
 export default function PublicPropertyProfile({villa,loading,error,reference,go,onBack,onRetry,preview=false}:Props) {
   const {locale}=useUiLanguage(), en=locale==="en";
-  const [shareMessage,setShareMessage]=useState("");
   const text=(th:string,english:string)=>en?english:th;
-  const compare=()=>go("user-precheck",reference);
-  const name=villa ? propertyName(villa,locale) : "";
+  const [shareMessage,setShareMessage]=useState("");
+  const [sheetOpen,setSheetOpen]=useState(false);
+  const sheet=useRef<HTMLDialogElement>(null),sheetButton=useRef<HTMLButtonElement>(null),sheetId=useId();
+  const ready=Boolean(villa?.name && villa.valid && !loading && !error);
+  useEffect(()=>{setShareMessage("");setSheetOpen(false);},[reference,ready]);
+  useEffect(()=>{
+    if(!sheetOpen||!sheet.current)return;
+    const dialog=sheet.current,wide=window.matchMedia("(min-width: 761px)");
+    const resize=()=>{if(wide.matches&&dialog.open)dialog.close();};
+    if(!dialog.open)dialog.showModal();
+    wide.addEventListener("change",resize);
+    return ()=>wide.removeEventListener("change",resize);
+  },[sheetOpen]);
+  const visit=(page:Page,item?:string)=>{if(sheet.current?.open)sheet.current.close();go(page,item);};
+  const compare=()=>visit("user-precheck",reference);
+  const name=villa?propertyName(villa,locale):"";
+  const alternate=en?villa?.name:villa?.nameEn;
+  const province=villa?.province?provinceName(villa.province,locale):"";
   const dateLabel=(value:string)=>new Date(value).toLocaleDateString(en?"en-GB":"th-TH",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Bangkok"});
   async function share() {
     const url=new URL(window.location.href);
     url.searchParams.delete("from");
     try {
-      if (navigator.share) { await navigator.share({title:name,url:url.href}); return; }
+      if(navigator.share){await navigator.share({title:name,url:url.href});return;}
       await navigator.clipboard.writeText(url.href);
       setShareMessage(text("คัดลอกลิงก์แล้ว","Link copied"));
-    } catch (failure) {
-      if (!(failure instanceof DOMException && failure.name==="AbortError")) setShareMessage(text("คัดลอกลิงก์จากแถบที่อยู่ได้","Copy the link from the address bar"));
+    } catch(failure) {
+      if(!(failure instanceof DOMException&&failure.name==="AbortError"))setShareMessage(text("คัดลอกลิงก์จากแถบที่อยู่ได้","Copy the link from the address bar"));
     }
   }
-  const ready=Boolean(villa?.name && villa.valid);
-  const counts = (["guestCapacity","bedrooms","bathrooms"] as const).flatMap(key=>{
+  const facts=(["guestCapacity","bedrooms","bathrooms"] as const).flatMap(key=>{
     const value=villa?.[key]===undefined?villa?.propertyDetails?.[key]:villa[key];
     if(value==null)return [];
-    const english=value===1?{guestCapacity:"guest",bedrooms:"bedroom",bathrooms:"bathroom"}:{guestCapacity:"guests",bedrooms:"bedrooms",bathrooms:"bathrooms"};
-    const units=en?english:{guestCapacity:"คน",bedrooms:"ห้องนอน",bathrooms:"ห้องน้ำ"};
-    return [value+" "+units[key]];
+    const units=en?(value===1?{guestCapacity:"guest",bedrooms:"bedroom",bathrooms:"bathroom"}:{guestCapacity:"guests",bedrooms:"bedrooms",bathrooms:"bathrooms"}):{guestCapacity:"คน",bedrooms:"ห้องนอน",bathrooms:"ห้องน้ำ"};
+    return [{key,label:(key==="guestCapacity"?text("สูงสุด ","Up to "):"")+value+" "+units[key]}];
   });
-  const events = [
-    [text("ตรวจข้อมูลที่พัก","Property information reviewed"),villa?.reviewedAt],
-    [text("ทีมตรวจรูปภาพ","Property photos reviewed"),villa?.photoReviewedAt],
-    [text("อัปโหลดรูปภาพ","Photos uploaded"),villa?.photoUploadedAt],
-    [text("วันที่ถ่ายภาพ","Photos taken"),villa?.photoTakenAt],
-    [text("วันสิ้นสุดสถานะปัจจุบัน","Current status expires"),villa?.expires],
-  ].filter((entry):entry is [string,string]=>Boolean(entry[1]) && Number.isFinite(Date.parse(entry[1]!)));
+  const summary=villa?.trustSummary;
+  const verified=summary?[summary.qr,summary.bank,summary.owner].filter(item=>item?.status==="VERIFIED").length:null;
+  const total=verified===null?text("ยังไม่มีผลตรวจ","No recorded checks"):text(`ยืนยันแล้ว ${verified} จาก 3`,`${verified} of 3 verified`);
+  const bank=summary?.bank?.status;
+  const bankLabel=bank==="VERIFIED"?text("ยืนยันบัญชีแล้ว","Account verified"):
+    bank==="REGISTERED"||bank==="PENDING"?text("บัญชีรอยืนยัน","Account awaiting review"):bank==="INACTIVE"?text("บัญชีไม่พร้อมใช้งาน","Account inactive"):text("ไม่มีผลยืนยันบัญชี","No verified account");
+  const qrLabel=summary?.qr?.status==="VERIFIED"?text("QR ใช้งานได้","QR active"):summary?.qr?.status==="INACTIVE"?text("QR ใช้ไม่ได้","QR inactive"):"";
+  const qrCheckedAt=summary?.qr?.checkedAt;
+  const sameReview=validDate(villa?.reviewedAt)&&validDate(qrCheckedAt)&&Date.parse(villa.reviewedAt)===Date.parse(qrCheckedAt);
+  const events=[
+    {label:text("ตรวจบัญชีรับเงิน","Receiving account reviewed"),date:bank==="VERIFIED"?summary?.bank?.checkedAt:null},
+    {label:text("ตรวจยืนยันเจ้าของที่พัก","Property owner verified"),date:summary?.owner?.status==="VERIFIED"?summary.owner.checkedAt:null},
+    {label:sameReview?text("ตรวจข้อมูลที่พักและสถานะ QR","Property information and QR reviewed"):text("ตรวจข้อมูลที่พัก","Property information reviewed"),date:villa?.reviewedAt},
+    {label:text("ตรวจสถานะ QR ที่พัก","Property QR reviewed"),date:sameReview?null:qrCheckedAt},
+    {label:text("ทีมตรวจรูปภาพ","Property photos reviewed"),date:villa?.photoReviewedAt},
+    {label:text("อัปโหลดรูปภาพ","Photos uploaded"),date:villa?.photoUploadedAt},
+    {label:text("วันที่ถ่ายภาพ","Photos taken"),date:villa?.photoTakenAt},
+  ].filter((entry):entry is {label:string;date:string}=>validDate(entry.date)).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+  const qrEntry=typeof window!=="undefined"&&new URLSearchParams(window.location.hash.slice(1)).get("page")==="verify";
+  const official=ready&&!preview&&qrEntry&&summary?.qr?.status==="VERIFIED";
+  const hasBankEvidence=bank==="VERIFIED"||bank==="REGISTERED"||bank==="PENDING"||Boolean(villa?.maskedBankAccount);
+  const hidden=text("ปกปิด","Hidden"),unavailable=text("ไม่มีข้อมูลเปิดเผย","No public information");
+  const proof=()=> <div className="vc-proof-frame" data-coverage={verified===3?"full":verified?"partial":"none"}>
+    {summary?<PropertyTrust summary={summary}/>:<section className="vc-no-summary"><h2>{text("ผลตรวจก่อนโอน","Verification before payment")}</h2><p>{total}</p></section>}
+    {ready&&<button type="button" className="primary-button vc-profile-compare" onClick={compare}><ProfileIcon name="card"/>{text("เทียบเลขบัญชีที่ได้รับ","Compare the account number")}</button>}
+    <div className="vc-proof-links"><button type="button" onClick={()=>visit("verification-standard")}>{text("ผลตรวจหมายถึงอะไร","What the checks mean")}</button>
+      {ready&&<button type="button" onClick={()=>visit("villa-report",reference)}>{text("แจ้งปัญหาเกี่ยวกับที่พักนี้","Report a problem with this property")}</button>}</div>
+    {ready&&<p className="vc-proof-note"><ProfileIcon name="shield"/>{text("เทียบเลขบัญชีที่ได้รับกับทะเบียนก่อนโอน การจองและชำระเงินติดต่อที่พักโดยตรง","Compare the account number before transferring. Book and pay directly with the property.")}</p>}
+    {reference&&<p className="vc-proof-ref">{text("รหัสอ้างอิง","Reference")} <bdi>{reference}</bdi></p>}
+    {validDate(villa?.expires)&&<p className="vc-proof-ref">{text("วันสิ้นสุดสถานะปัจจุบัน","Current status expires")} <time dateTime={villa.expires}>{dateLabel(villa.expires)}</time></p>}
+  </div>;
+
   return <main className="page-bg vc-property-page">
     <div className="container merchant-verification vc-property-profile">
-      <button type="button" className="text-button vc-property-path" onClick={onBack}>← {text("กลับไปผลค้นหา","Back to search results")}</button>
-      <header className="vc-property-heading">
-        <h1>{loading?text("กำลังโหลดที่พัก…","Loading property…"):ready?name:!error && villa?text("QR นี้ยังใช้ตรวจที่พักไม่ได้","This property QR is inactive"):text("เปิดข้อมูลที่พักไม่ได้","Property details unavailable")}</h1>
-        {ready && villa && <><p>{[en?villa.name:villa.nameEn,provinceName(villa.province,locale)].filter(value=>value && value!==name).join(" · ")}</p>
-          {counts.length>0&&<p>{counts.join(" · ")}</p>}
-          <div className="vc-property-actions"><a href={`https://www.google.com/maps/search/?${new URLSearchParams({api:"1",query:`${villa.name} ${villa.province}`})}`} target="_blank" rel="noopener noreferrer">{text("ดูที่ตั้งบนแผนที่","View map")}</a>
-          <button type="button" disabled={preview} onClick={()=>void share()}>{text("แชร์หน้าที่พัก","Share property")}</button>{shareMessage&&<span role="status">{shareMessage}</span>}</div></>}
+      {official&&<p className="vc-official-qr"><ProfileIcon name="shield"/><span>{text("QR ทางการของ VillaCheck","Official VillaCheck QR")}{validDate(villa?.expires)&&<> · {text("ใช้งานได้ถึง","Valid through")} <time dateTime={villa.expires}>{dateLabel(villa.expires)}</time></>}</span></p>}
+      <nav className="vc-profile-crumb" aria-label={text("เส้นทางหน้าโปรไฟล์","Property navigation")}>
+        <button type="button" className="vc-property-path" onClick={onBack}><ProfileIcon name="back"/>{text("กลับไปผลค้นหา","Back to search results")}</button>
+        {ready&&<span>{text("ทะเบียนที่พัก","Property registry")}{province&&" / "+province}</span>}
+      </nav>
+      <header className="vc-property-heading"><div>
+        <h1>{loading?text("กำลังโหลดที่พัก…","Loading property…"):ready?name:!error&&villa?text("QR นี้ยังใช้ตรวจที่พักไม่ได้","This property QR is inactive"):text("เปิดข้อมูลที่พักไม่ได้","Property details unavailable")}</h1>
+        {ready&&alternate&&alternate!==name&&<p className="vc-profile-alternate">{alternate}</p>}
+        {ready&&(province||facts.length>0)&&<ul className="vc-profile-facts" aria-label={text("ข้อมูลที่พัก","Property facts")}>
+          {province&&<li><ProfileIcon name="pin"/>{province}</li>}{facts.map(f=><li key={f.key}><ProfileIcon name={f.key}/>{f.label}</li>)}
+        </ul>}
+      </div>
+        {ready&&villa&&<div className="vc-property-actions">
+          <a href={`https://www.google.com/maps/search/?${new URLSearchParams({api:"1",query:`${villa.name} ${villa.province}`})}`} target="_blank" rel="noopener noreferrer"><ProfileIcon name="map"/>{text("แผนที่","Map")}</a>
+          <button type="button" disabled={preview} onClick={()=>void share()}><ProfileIcon name="share"/>{text("แชร์","Share")}</button>
+          {shareMessage&&<span role="status">{shareMessage}</span>}
+        </div>}
       </header>
-      {error && <section role="alert"><p>{text("ตรวจสอบลิงก์หรือ QR ที่ได้รับ แล้วลองเปิดข้อมูลอีกครั้ง","Check the property link or QR and try again.")}</p><button className="outline-button" onClick={onRetry}>{text("ลองอีกครั้ง","Try again")}</button></section>}
-      {!loading && !error && villa && <div className="vc-property-layout">
-        <aside className="vc-property-proof"><PropertyTrust summary={villa.trustSummary}/>
-          {ready&&<button className="primary-button" onClick={compare}>{text("เทียบเลขบัญชีที่ได้รับ","Compare the account number")}</button>}
-          <button className="text-button" onClick={()=>go("verification-standard")}>{text("ผลตรวจแต่ละเรื่องหมายถึงอะไร","What each check means")}</button>
-          {ready&&<button className="text-button" onClick={()=>go("villa-report",reference)}>{text("แจ้งปัญหาเกี่ยวกับที่พักนี้","Report a problem with this property")}</button>}
-        </aside>
-        {ready ? <div className="vc-property-main">
-          <PropertyMedia qr={reference} mode="public" fallbackCover={villa.photoUrl}/>
+      {error&&<section role="alert"><p>{text("ตรวจสอบลิงก์หรือ QR ที่ได้รับ แล้วลองเปิดข้อมูลอีกครั้ง","Check the property link or QR and try again.")}</p><button className="outline-button" onClick={onRetry}>{text("ลองอีกครั้ง","Try again")}</button></section>}
+      {ready&&villa&&<div className="vc-profile-gallery" onClick={event=>{
+        if(event.detail===0&&(event.target as Element).closest(".villa-photo-thumbnails button")) {
+          event.currentTarget.querySelector<HTMLElement>(".villa-photo-slider")?.focus({preventScroll:true});
+        }
+      }}><PropertyMedia key={reference} qr={reference} mode="public" fallbackCover={villa.photoUrl}/></div>}
+      {!loading&&!error&&villa&&<div className="vc-property-layout">
+        <aside className="vc-property-proof">{proof()}</aside>
+        {ready?<div className="vc-property-main">
           {villa.propertyDetails&&<PropertyDetails details={villa.propertyDetails} showCounts={false}/>}
           {villa.basicVerificationNotice&&<p className="verification-reminder">{villa.basicVerificationNotice}</p>}
-          <details className="vc-property-dates"><summary>{text("วันที่ตรวจและรหัสอ้างอิง","Review dates and reference")}</summary>
-            {events.map(([label,value])=><p key={label}>{label} · <time dateTime={value}>{dateLabel(value)}</time></p>)}
-            <p>{text("รหัสอ้างอิง","Reference")} · {reference}</p>
-          </details>
-          <section className="vc-payment-information"><h2>{text("ข้อมูลติดต่อและบัญชีรับเงิน","Contact and receiving account")}</h2>
-            <p>{text("เบอร์โทรและเลขบัญชีเต็มถูกปกปิด คุณสามารถเทียบเลขบัญชีที่ได้รับจากผู้ให้เช่ากับทะเบียนได้","Full phone and account numbers are hidden. You can compare the account number supplied by the host with the registry.")}</p>
+          <section className="vc-profile-section"><h2>{text("ประวัติการตรวจ","Review history")}</h2>
+            {events.length?<ol className="vc-profile-timeline">{events.map(event=><li key={event.label}><strong>{event.label}</strong><time dateTime={event.date}>{dateLabel(event.date)}</time></li>)}</ol>
+              :<p>{text("ยังไม่มีวันที่ตรวจที่เผยแพร่","No review dates have been published.")}</p>}
+          </section>
+          <section className="vc-profile-section vc-payment-information"><h2>{text("ช่องทางติดต่อและบัญชีรับเงิน","Contact and receiving account")}</h2>
+            <p>{text("ข้อมูลส่วนบุคคลถูกปกปิด คุณสามารถเทียบเลขบัญชีที่ได้รับจากผู้ให้เช่ากับทะเบียนได้","Full contact and account details are private. Compare the number from the host with the registry.")}</p>
+            <dl className="vc-profile-masked">
+              <div><dt>{text("เบอร์โทรทางการ","Official phone")}</dt><dd>{villa.maskedPhone?hidden:unavailable}</dd></div>
+              <div><dt>{text("บัญชีรับเงิน","Receiving account")}</dt><dd>{hasBankEvidence?hidden:unavailable}</dd></div>
+              <div><dt>{text("ชื่อบัญชี","Account holder")}</dt><dd>{hasBankEvidence?hidden:unavailable}</dd></div>
+            </dl>
           </section>
           <Reviews key={reference} qr={reference} mode="public"/>
-        </div> : <p>{text("ขอ QR ปัจจุบันจากที่พัก หรือค้นหาชื่อที่พักในทะเบียน","Ask the property for its current QR or look it up by name in the directory.")}</p>}
+        </div>:<p>{text("ขอ QR ปัจจุบันจากที่พัก หรือค้นหาชื่อที่พักในทะเบียน","Ask the property for its current QR or look it up by name in the directory.")}</p>}
       </div>}
     </div>
-    {ready && !loading && !error && <div className="vc-property-mobile-action"><button className="primary-button" onClick={compare}>{text("เทียบเลขบัญชีที่ได้รับ","Compare the account number")}</button></div>}
+    {ready&&<div className="vc-property-mobile-action">
+      <button ref={sheetButton} type="button" className="vc-mobile-status" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-controls={sheetOpen?sheetId:undefined}
+        aria-label={text("ดูผลตรวจก่อนโอน","View verification results")+" · "+total} onClick={()=>setSheetOpen(true)}>
+        <strong>{total}</strong><small>{[qrLabel,bankLabel].filter(Boolean).join(" · ")}</small>
+      </button><button type="button" className="primary-button" onClick={compare}>{text("เทียบเลขบัญชี","Compare account")}</button>
+    </div>}
+    {sheetOpen&&ready&&<dialog id={sheetId} ref={sheet} className="vc-profile-sheet" aria-label={text("ผลตรวจก่อนโอน","Verification before payment")}
+      onClick={e=>{if(e.target===e.currentTarget)sheet.current?.close();}} onClose={()=>{setSheetOpen(false);sheetButton.current?.focus({preventScroll:true});}}>
+      <div className="vc-sheet-content"><button type="button" className="vc-sheet-close" aria-label={text("ปิดผลตรวจ","Close verification")} onClick={()=>sheet.current?.close()}><ProfileIcon name="close"/></button>{proof()}</div>
+    </dialog>}
   </main>;
 }

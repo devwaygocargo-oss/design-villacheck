@@ -47,6 +47,8 @@ const publishedVilla=cache(async function publishedVilla(reference: string) {
       province: typeof data.province === "string" ? data.province.trim().slice(0, 80) : "",
       qr: data.qr as string,
       image: publicPhotoUrl(data.photoUrl),
+      confirmedChecks: data.trustSummary ? (["qr","owner","bank"] as const)
+        .filter(key=>data.trustSummary[key]?.status==="VERIFIED").length : null,
     };
   } catch {
     return null;
@@ -59,7 +61,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!villa) return { title: "ตรวจสอบที่พัก | VillaCheck", robots: { index: false, follow: false } };
   const url = new URL(publicVillaHref(villa.qr, villa.nameEn || villa.name), publicSiteOrigin);
   const title = `${villa.name} | VillaCheck`;
-  const description = `ดูข้อมูลและผลตรวจสอบ${villa.name}${villa.province ? ` จ.${villa.province}` : ""} ในทะเบียน VillaCheck ก่อนโอนมัดจำ`;
+  const location = villa.province ? ` จ.${villa.province}` : "";
+  const description = villa.confirmedChecks === null
+    ? `ดูผลตรวจ${villa.name}${location} ในทะเบียน VillaCheck ก่อนโอนมัดจำ`
+    : `${villa.name}${location} · ยืนยันแล้ว ${villa.confirmedChecks} จาก 3 รายการ ดูสถานะ QR เจ้าของที่พัก และบัญชีรับเงินก่อนโอนมัดจำ`;
   return {
     title,
     description,

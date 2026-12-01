@@ -33,7 +33,7 @@ function Flag({locale}:{locale:Locale}) {
  return locale==="th"?<svg className="language-flag" aria-hidden="true" viewBox="0 0 30 20"><path fill="#a51931" d="M0 0h30v20H0z"/><path fill="#fff" d="M0 3.3h30v13.4H0z"/><path fill="#2d2a4a" d="M0 6.7h30v6.6H0z"/></svg>:<svg className="language-flag" aria-hidden="true" viewBox="0 0 60 40"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" strokeWidth="8" d="m0 0 60 40M60 0 0 40"/><path stroke="#c8102e" strokeWidth="3" d="m0 0 60 40M60 0 0 40"/><path stroke="#fff" strokeWidth="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" strokeWidth="7" d="M30 0v40M0 20h60"/></svg>;
 }
 
-export default function LanguageSwitcher() {
+export default function LanguageSwitcher({compact=false}:{compact?:boolean}={}) {
   const {locale,setLocale}=useUiLanguage();
-  return <div className="language-switcher" role="group" aria-label={locale === "th" ? "เลือกภาษา" : "Choose language"}>{(["th", "en"] as const).map(lang => <button key={lang} type="button" lang={lang} aria-label={locale==="th"?(lang==="th"?"ภาษาไทย":"ภาษาอังกฤษ"):(lang==="th"?"Thai":"English")} aria-pressed={locale === lang} onClick={() => setLocale(lang)}><Flag locale={lang}/><span>{lang === "th" ? "ไทย" : "EN"}</span></button>)}</div>;
+  return <div className="language-switcher" role="group" aria-label={locale === "th" ? "เลือกภาษา" : "Choose language"}>{(["th", "en"] as const).map(lang => <button key={lang} type="button" lang={lang} aria-label={locale==="th"?(lang==="th"?"ภาษาไทย":"ภาษาอังกฤษ"):(lang==="th"?"Thai":"English")} aria-pressed={locale === lang} onClick={() => setLocale(lang)}>{!compact&&<Flag locale={lang}/>}<span>{lang === "th" ? compact?"TH":"ไทย" : "EN"}</span></button>)}</div>;
 }

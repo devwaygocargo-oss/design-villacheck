@@ -87,7 +87,7 @@ async function assertHomeMetadata(page, step) {
 async function assertRoute(page, origin, to, step) {
   await page.waitForURL(origin + to);
   const isHome = to === '/' || to === home;
-  await page.locator('.home-discovery').waitFor({state: isHome ? 'visible' : 'detached'});
+  await page.locator('.vc-v2-home').waitFor({state: isHome ? 'visible' : 'detached'});
   await page.locator('.footer-bottom').getByText(cmsName, {exact: false}).waitFor();
   // Let the application effects and title observers flush after the intended content renders.
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
