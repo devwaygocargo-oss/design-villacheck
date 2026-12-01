@@ -1,5 +1,5 @@
 import {assertPhase2OrderTerms} from './phase2-finance.mjs';
-import {grantApplies, grantState, phase2VillaGrants, selectGrantForVilla} from './phase2-grants.mjs';
+import {grantState, readVillaGrantSelection, selectedGrantsForVillas} from './phase2-grants.mjs';
 import {requirePhase2, requirePhase2Database} from './phase2-policy.mjs';
 import {selectByIds} from './villa-read-context.mjs';
 
@@ -35,15 +35,17 @@ export async function paidQrVisibility(db,villa,config) {
   if (!villa || config?.phase2Enabled !== true) return {scoped:false,visible:true,reason:'EXISTING_POLICY_RETAINED'};
   requirePhase2(config);
   requirePhase2Database(db,config);
-  const grants = await phase2VillaGrants(db,villa);
   const now = config.phase2Clock?.() ?? Date.now();
+  const {grants,selected} = await readVillaGrantSelection(db,villa,now);
   if (!grants.length) {
     const sub = await db.prepare('SELECT expires,lifecycle FROM subscriptions WHERE owner_id=?').get(villa.owner_id);
     return legacyVisibility(villa,sub,now);
   }
-  const selection = await db.prepare('SELECT value FROM system_settings WHERE key=?').get('phase2:v1:selection:'+villa.id);
-  const grant = selectGrantForVilla(grants,selection,villa,now);
-  const order = grant?.orderId && await db.prepare('SELECT value FROM system_settings WHERE key=?').get('phase2:v1:order:'+grant.orderId);
+  return readManagedGrantVisibility(db,villa,selected,now);
+}
+
+export async function readManagedGrantVisibility(db,villa,grant,now) {
+  const order = grant?.orderId ? await db.prepare('SELECT value FROM system_settings WHERE key=?').get('phase2:v1:order:'+grant.orderId) : undefined;
   return managedVisibility(grant,villa,order,now);
 }
 
@@ -53,24 +55,21 @@ export async function batchPaidQrVisibility(db,villas,config,grantsByOwner,subsc
   requirePhase2Database(db,config);
   const now = config.phase2Clock?.() ?? Date.now();
   const result = new Map();
-  const managed = [];
-  for (const villa of villas) {
-    const grants = (grantsByOwner.get(villa.owner_id) || []).filter(g=>grantApplies(g,villa));
-    if (grants.length) managed.push({villa,grants});
-    else result.set(villa.id,legacyVisibility(villa,subscriptions.get(villa.owner_id),now));
+  const selected = await selectedGrantsForVillas(db,villas,now,grantsByOwner);
+  const orderKeys = [];
+  for (const grant of selected.values()) {
+    if (grant?.orderId) orderKeys.push('phase2:v1:order:'+grant.orderId);
   }
-  const prefix = 'SELECT key,value FROM system_settings WHERE key';
-  const selections = await selectByIds(db,prefix,managed.map(({villa})=>'phase2:v1:selection:'+villa.id));
-  const selectionByKey = new Map(selections.map(row=>[row.key,row]));
-  const selected = managed.map(({villa,grants})=>({
-    villa,
-    grant:selectGrantForVilla(grants,selectionByKey.get('phase2:v1:selection:'+villa.id),villa,now)
-  }));
-  const orderKeys = selected.filter(({grant})=>grant?.orderId).map(({grant})=>'phase2:v1:order:'+grant.orderId);
-  const orders = await selectByIds(db,prefix,orderKeys);
+  const orders = await selectByIds(db,'SELECT key,value FROM system_settings WHERE key',orderKeys);
   const orderByKey = new Map(orders.map(row=>[row.key,row]));
-  for (const {villa,grant} of selected) {
-    result.set(villa.id,managedVisibility(grant,villa,orderByKey.get('phase2:v1:order:'+grant?.orderId),now));
+  for (const villa of villas) {
+    if (!selected.has(villa.id)) {
+      result.set(villa.id,legacyVisibility(villa,subscriptions.get(villa.owner_id),now));
+      continue;
+    }
+    const grant=selected.get(villa.id);
+    const order=grant?.orderId ? orderByKey.get('phase2:v1:order:'+grant.orderId) : undefined;
+    result.set(villa.id,managedVisibility(grant,villa,order,now));
   }
   return result;
 }

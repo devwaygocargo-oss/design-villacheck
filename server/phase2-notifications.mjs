@@ -26,7 +26,7 @@ export async function deliverPhase2NoticeEmails(db,config){
    if(!policy?.remindersEnabled||!policy.noticeTimezone||!policy.noticeScheduleApprovalReference||!policy?.noticeChannels?.includes('EMAIL')||job.notice.offsetDays!==7||!policy.noticeDays?.includes(7)){job.status='cancelled';job.lastError='NOTICE_POLICY_REVOKED';await save(job);result.cancelled++;return null;}
    if(!Number.isFinite(Date.parse(job.notice.scheduledFor))||now<Date.parse(job.notice.scheduledFor)||now>=Date.parse(job.notice.scheduledFor)+86400000){job.status='cancelled';job.lastError='SEVEN_DAY_DELIVERY_WINDOW_MISSED';await save(job);result.cancelled++;return null;}
    if(!config.phase2EmailRecipientAllowlist.includes(job.recipient)){result.blocked++;return null;}
-   const grant=(await currentReminderEntitlements(db,now)).get(job.notice.grantId);
+   const grant=(await currentReminderEntitlements(db,now,job.notice.userId)).get(job.notice.grantId);
    const parent=job.notice.scope==='MERCHANT_ACCOUNT'?null:await db.prepare('SELECT owner_id FROM villas WHERE id=?').get(job.notice.villaId);
    const recipient=await db.prepare('SELECT id,email,role FROM users WHERE id=?').get(job.notice.userId);
    const access=await db.prepare('SELECT value FROM system_settings WHERE key=?').get('account_status:'+job.notice.userId);

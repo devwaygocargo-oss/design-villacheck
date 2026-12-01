@@ -2,7 +2,7 @@ import {assertWriteSession} from './write-session.mjs';
 import {assertCmsCoreUnchanged} from './business-permissions.mjs';
 import {recordCmsPublication} from './cms-publication.mjs';
 import { uploadCmsMedia } from "./cms-media-upload.mjs"
-import {readCarouselTiming,saveCarouselTiming} from "./carousel-settings.mjs";
+import {carouselTimingKey,carouselTimingFromRow,saveCarouselTiming} from "./carousel-settings.mjs";
 import {CAROUSEL_DEFAULT_MS,CAROUSEL_MIN_MS,CAROUSEL_MAX_MS} from "./carousel-timing.mjs";
 import {stagingDemosEnabled} from './demo-villa-visibility.mjs';
 import {validateBannerEnglish,bannerMedia} from "./banner-language.mjs";
@@ -297,10 +297,28 @@ async function read(db, key, fallback) {
   const row = await db
     .prepare("SELECT value FROM system_settings WHERE key=?")
     .get(key)
-  const value=row?JSON.parse(row.value):clone(fallback)
-  if (["cms_draft","cms_published"].includes(key)) { value.content.presentation=presentationConfig(value.content.presentation,value.content.pages); value.content.home=homeConfig(value.content.home); value.content.navigation=publicNavigation(value.content.navigation); value.content.business={...cmsDefaults.business,...value.content.business}; value.content.site={...cmsDefaults.site,...value.content.site}; }
-  if(!stagingDemosEnabled()&&["cms_draft","cms_published"].includes(key)&&value.content){const project=item=>typeof item==="string"&&item.startsWith("/demo/")?"/villa-placeholder.svg":Array.isArray(item)?item.map(project):item&&typeof item==="object"?Object.fromEntries(Object.entries(item).map(([name,entry])=>[name,project(entry)])):item;value.content=project(value.content)}
-  return value
+  return decodeSetting(key,row,fallback);
+}
+function replaceDemoAssets(item) {
+  if (typeof item === "string" && item.startsWith("/demo/")) return "/villa-placeholder.svg";
+  if (Array.isArray(item)) return item.map(replaceDemoAssets);
+  if (item && typeof item === "object") {
+    return Object.fromEntries(Object.entries(item).map(([name,value])=>[name,replaceDemoAssets(value)]));
+  }
+  return item;
+}
+
+function decodeSetting(key,row,fallback) {
+  const value = row ? JSON.parse(row.value) : clone(fallback);
+  if (key !== "cms_draft" && key !== "cms_published") return value;
+  const content = value.content;
+  content.presentation = presentationConfig(content.presentation,content.pages);
+  content.home = homeConfig(content.home);
+  content.navigation = publicNavigation(content.navigation);
+  content.business = {...cmsDefaults.business,...content.business};
+  content.site = {...cmsDefaults.site,...content.site};
+  if (!stagingDemosEnabled()) value.content = replaceDemoAssets(content);
+  return value;
 }
 async function write(db, key, value) {
   await db
@@ -319,9 +337,14 @@ const empty = {
 // to keep the Admin response below serverless response-size limits.
 const historyInfo = rows => rows.map(({revision,updatedAt,updatedBy})=>({revision,updatedAt,updatedBy}))
 export async function publishedCms(db) {
-  const release=await read(db, "cms_published", empty);const timing=await readCarouselTiming(db,release.content.home.slideIntervalMs);release.content.home.slideIntervalMs=timing.intervalMs;release.carouselTimingVersion=timing.version;
-  const project=value=>typeof value==="string"&&value.startsWith("/demo/")?"/villa-placeholder.svg":Array.isArray(value)?value.map(project):value&&typeof value==="object"?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,project(item)])):value;
-  return stagingDemosEnabled()?release:{...release,content:project(release.content)}
+  const rows=await db.prepare('SELECT key,value FROM system_settings WHERE key IN (?,?)')
+    .all('cms_published',carouselTimingKey);
+  const byKey=new Map(rows.map(row=>[row.key,row]));
+  const release=decodeSetting('cms_published',byKey.get('cms_published'),empty);
+  const timing=carouselTimingFromRow(byKey.get(carouselTimingKey),release.content.home.slideIntervalMs);
+  release.content.home.slideIntervalMs=timing.intervalMs;
+  release.carouselTimingVersion=timing.version;
+  return release;
 }
 function mediaReferences(content) {
   return [
@@ -347,7 +370,10 @@ export async function cmsPaymentInstructions(db, fallback = "") {
 export async function adminCms(db, user, req, path, readBody, config={}) {
   if (!path.startsWith("/api/admin/cms")) return undefined
   if (user.role !== "admin") fail(403, "เฉพาะ Admin")
-  if(path==="/api/admin/cms/carousel"&&req.method==="GET")return readCarouselTiming(db,(await publishedCms(db)).content.home.slideIntervalMs);
+  if(path==="/api/admin/cms/carousel"&&req.method==="GET"){
+    const release=await publishedCms(db);
+    return {intervalMs:release.content.home.slideIntervalMs,version:release.carouselTimingVersion};
+  }
   if(path==="/api/admin/cms/carousel"&&req.method==="POST")return saveCarouselTiming(db,user,await readBody(req));
   if (path === "/api/admin/cms/history" && req.method === "GET") return cmsChanges(db,new URL(req.url,"http://localhost").searchParams.get("cursor")||"")
   if (path === "/api/admin/cms" && req.method === "GET") {

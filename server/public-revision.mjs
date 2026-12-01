@@ -8,25 +8,28 @@ import {publicCover} from './cover-review.mjs';
 import {demoVillaVisibilityKey,demoVillasVisibleValue,isDemoVilla,isAllocatedTestListing,isProductionCleanupTestListing} from "./demo-villa-visibility.mjs"
 // Approved public state is independent of the mutable draft. Never return private snapshots directly.
 export async function publicRevision(db,current,context,options){
- if(!current)return null
- const visibility=context?.visibility?.get(current.id) ?? await paidQrVisibility(db,current,options?.phase2Config);
- if(!visibility.visible)return null
- if(isProductionCleanupTestListing(current))return {...current,status:"pending"}
- if(context?context.archived?.has(current.id):await archivedVilla(db,current.id))return {...current,status:"archived"}
- if(!["approved","pending","changes","rejected"].includes(current.status))return current
- const reversed=context?context.holds.has(current.id):await db.prepare("SELECT id FROM invoices WHERE villa_id=? AND status='paid' AND payment_status='FAILED' LIMIT 1").get(current.id)
- if(reversed)return {...current,status:"pending"}
- if(current.status==="approved"){
-  if(visibility.reason==='ENTITLEMENT_ACTIVE'){
-   const row=context?.snapshots ? context.snapshots.get(current.id) : JSON.parse((await db.prepare('SELECT value FROM system_settings WHERE key=?').get('villa_approved:'+current.id))?.value || 'null');
-   if(row?.villa?.id===current.id&&row.villa.owner_id===current.owner_id&&row.villa.status==='approved'&&Array.isArray(row.media))return {...row.villa,qr:current.qr,expires:current.expires,_approvedSnapshot:row,photo_url:publicCover(row.villa)};
-   return {...current,status:'pending',photo_url:''};
-  }
-  return {...current,photo_url:publicCover(current)};
+ if (!current) return null;
+ const visibility = context?.visibility?.get(current.id) ?? await paidQrVisibility(db,current,options?.phase2Config);
+ if (!visibility.visible) return null;
+ if (isProductionCleanupTestListing(current)) return {...current,status:'pending'};
+ const archived = context ? context.archived?.has(current.id) : await archivedVilla(db,current.id);
+ if (archived) return {...current,status:'archived'};
+ if (!['approved','pending','changes','rejected'].includes(current.status)) return current;
+ const reversed = context ? context.holds.has(current.id)
+  : await db.prepare("SELECT id FROM invoices WHERE villa_id=? AND status='paid' AND payment_status='FAILED' LIMIT 1").get(current.id);
+ if (reversed) return {...current,status:'pending'};
+ if (current.status !== 'approved') return current;
+ if (visibility.reason !== 'ENTITLEMENT_ACTIVE') return {...current,photo_url:publicCover(current)};
+
+ // A missing approved snapshot must not expose the mutable draft on a managed plan.
+ const snapshot = context?.snapshots ? context.snapshots.get(current.id)
+  : JSON.parse((await db.prepare('SELECT value FROM system_settings WHERE key=?').get('villa_approved:'+current.id))?.value || 'null');
+ const approved = snapshot?.villa;
+ if (!approved || approved.id !== current.id || approved.owner_id !== current.owner_id ||
+     approved.status !== 'approved' || !Array.isArray(snapshot.media)) {
+  return {...current,status:'pending',photo_url:''};
  }
- // Latest owner policy: an unapproved draft has no publicly approved projection.
- // Preserve snapshots for history/review, never substitute one to bypass current status.
- return current
+ return {...approved,qr:current.qr,expires:current.expires,_approvedSnapshot:snapshot,photo_url:publicCover(approved)};
 }
 export async function resolvePublicQr(db,qr,options={}){
  const {includeInactive=false}=options;
@@ -44,6 +47,10 @@ export async function publishedVillas(db,options){
  const result=[];
  for await (const batch of publishedVillaBatches(db,options)) result.push(...batch);
  return result;
+}
+
+export function isDirectoryVilla(villa, showDemo) {
+ return villa?.status==='approved' && (showDemo || !isDemoVilla(villa)) && !isAllocatedTestListing(villa);
 }
 
 // Seek by the same two fields used for display. Hidden rows never consume the caller's result limit.
@@ -91,7 +98,7 @@ export async function* readPublicDirectoryBatches(db,options,{initialSize=100,pr
    context.visibility=await batchPaidQrVisibility(db,current,config,grantsByOwner,trustContext.subscriptions);
   }
   const projected=await Promise.all(current.map(v=>publicRevision(db,v,context,options)));
-  const villas=projected.filter(v=>v?.status==='approved' && (showDemo || !isDemoVilla(v)) && !isAllocatedTestListing(v));
+  const villas=projected.filter(v=>isDirectoryVilla(v,showDemo));
   yield {villas,trustContext};
   if(current.length<batchSize)return;
   cursor=current.at(-1);

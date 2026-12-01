@@ -1,14 +1,16 @@
 import {decisionAudit,approvedReviewAuthority} from './decision-audit.mjs';
-import {paidQrVisibility} from './phase2-paid-qr-visibility.mjs';
+import {paidQrVisibility,batchPaidQrVisibility} from './phase2-paid-qr-visibility.mjs';
+import {readEnvironmentGrants} from './phase2-grants.mjs';
+import {requirePhase2,requirePhase2Database} from './phase2-policy.mjs';
 import {hasAdminAccess} from './admin-access.mjs';
 import {merchantProfile} from './merchant-capabilities.mjs';
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto'
-import {publishedVillas} from './public-revision.mjs'
+import {publishedVillas,publicRevision,isDirectoryVilla} from './public-revision.mjs'
 import {trustDto} from './catalog.mjs'
-import {isDemoVilla} from './demo-villa-visibility.mjs'
+import {isDemoVilla,demoVillasVisible} from './demo-villa-visibility.mjs'
 import {audit} from './database.mjs'
 import {assertWriteSession} from './write-session.mjs'
-import {loadTrustContext} from './villa-read-context.mjs'
+import {loadTrustContext,selectByIds} from './villa-read-context.mjs'
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})}
 const read=async(db,key)=>{const row=await db.prepare('SELECT value FROM system_settings WHERE key=?').get(key);return row?JSON.parse(row.value):null}
 const put=(db,key,value)=>db.prepare('INSERT INTO system_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(value))
@@ -38,8 +40,41 @@ async function target(db,qr){
  if(villa&&process.env.APP_ENV==='production'&&isDemoVilla(villa))return null
  return villa||null
 }
-async function registryPublished(db,trustOptions){const result=[];for(const v of await publishedVillas(db))if((await paidQrVisibility(db,v,trustOptions.phase2Config)).visible)result.push(v);return result;}
-async function eligibility(db,villa,trustOptions){if(villa&&!(await paidQrVisibility(db,villa,trustOptions.phase2Config)).visible)return{available:false,status:'NO_REGISTERED_INFORMATION'};if(trustOptions.publicPublicationDisabled===true)return{available:false,status:'SUSPENDED_UNAVAILABLE'};if(!villa)return{available:false,status:'NO_REGISTERED_INFORMATION'};const trust=await trustDto(db,villa,undefined,trustOptions);if(['SUSPENDED','INACTIVE','EXPIRED'].includes(trust.qrStatus)||villa.status==='rejected')return{available:false,status:'SUSPENDED_UNAVAILABLE'};if(villa.status!=='approved'||trust.qrStatus!=='ACTIVE')return{available:false,status:'PENDING_VERIFICATION'};const published=(await registryPublished(db,trustOptions)).some(v=>v.id===villa.id);return published?{available:true,status:null}:{available:false,status:'SUSPENDED_UNAVAILABLE'}}
+async function searchPublishedVillas(db, query, config) {
+ const name=query.toLowerCase();
+ const candidates=(await publishedVillas(db)).filter(v=>
+  !(process.env.APP_ENV==='production' && isDemoVilla(v)) &&
+  [v.name,v.name_en].some(label=>String(label||'').normalize('NFKC').toLowerCase().includes(name))
+ );
+ if (!candidates.length || config?.phase2Enabled!==true) return candidates;
+ requirePhase2(config);
+ requirePhase2Database(db,config);
+ const [grants,subscriptions]=await Promise.all([
+  readEnvironmentGrants(db),
+  selectByIds(db,'SELECT owner_id,expires,lifecycle FROM subscriptions WHERE owner_id',candidates.map(v=>v.owner_id)),
+ ]);
+ const visible=await batchPaidQrVisibility(db,candidates,config,Map.groupBy(grants,g=>g.userId),
+  new Map(subscriptions.map(row=>[row.owner_id,row])));
+ return candidates.filter(v=>visible.get(v.id)?.visible);
+}
+
+async function eligibility(db,villa,trustOptions) {
+ const config=trustOptions.phase2Config;
+ if(villa && !(await paidQrVisibility(db,villa,config)).visible)return {available:false,status:'NO_REGISTERED_INFORMATION'};
+ if(trustOptions.publicPublicationDisabled===true)return {available:false,status:'SUSPENDED_UNAVAILABLE'};
+ if(!villa)return {available:false,status:'NO_REGISTERED_INFORMATION'};
+ const trust=await trustDto(db,villa,undefined,trustOptions);
+ if(['SUSPENDED','INACTIVE','EXPIRED'].includes(trust.qrStatus)||villa.status==='rejected')return {available:false,status:'SUSPENDED_UNAVAILABLE'};
+ if(villa.status!=='approved'||trust.qrStatus!=='ACTIVE')return {available:false,status:'PENDING_VERIFICATION'};
+
+ // Recheck the current row before disclosing registry information, including after a draft edit.
+ const current=await db.prepare("SELECT * FROM villas WHERE id=? AND status='approved' AND qr IS NOT NULL").get(villa.id);
+ const published=await publicRevision(db,current);
+ if(!isDirectoryVilla(published,await demoVillasVisible(db)) || !(await paidQrVisibility(db,published,config)).visible){
+  return {available:false,status:'SUSPENDED_UNAVAILABLE'};
+ }
+ return {available:true,status:null};
+}
 async function bankEvidence(db,villa,bank){
  const record=await read(db,'registry_bank_verification:'+villa.id)
  if(!record||record.fingerprint!==fingerprint(villa,bank))return{status:anyBank(bank)?'REGISTERED_NOT_INDEPENDENTLY_VERIFIED':'NO_REGISTERED_INFORMATION',lastVerifiedAt:null}
@@ -65,7 +100,7 @@ export async function registryPrecheckApi(db,user,req,path,url,body,validateDocu
   if(query.length>100||/[\x00-\x1f]/.test(query)||!Number.isInteger(cursor)||cursor<0||cursor>200)fail(400,'คำค้นหาไม่ถูกต้อง')
   if(query.length<2)return{properties:[],nextCursor:null}
   await budget(db,user,'search',120)
-  const matching=(await registryPublished(db,trustOptions)).filter(v=>!(process.env.APP_ENV==='production'&&isDemoVilla(v))&&[v.name,v.name_en].some(name=>String(name||'').normalize('NFKC').toLowerCase().includes(query.toLowerCase())))
+  const matching=await searchPublishedVillas(db,query,trustOptions.phase2Config)
   const context=await loadTrustContext(db,matching),properties=[];let index=cursor
   for(;index<matching.length&&properties.length<8;index++){const v=matching[index];if((await trustDto(db,v,context,trustOptions)).qrStatus==='ACTIVE')properties.push({id:v.id,qr:v.qr,name:v.name,nameEn:v.name_en||'',province:v.province,photoUrl:v.photo_url||null})}
   await audit(db,user,'registry.precheck.search','bounded-public-property-search')

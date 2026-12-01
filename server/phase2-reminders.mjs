@@ -1,5 +1,4 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {selectedPhase2GrantRecord} from './phase2-grants.mjs';
 export {currentReminderEntitlements} from './phase2-grants.mjs';
 import {currentReminderEntitlements} from './phase2-grants.mjs';
 import {queuePhase2NoticeEmail} from './phase2-notifications.mjs';

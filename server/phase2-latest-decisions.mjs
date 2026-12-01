@@ -1,5 +1,5 @@
 import {phase2Capabilities,phase2Prices,requirePhase2,requirePhase2Database} from './phase2-policy.mjs';
-import {selectedPhase2GrantRecord,selectedPhase2Grant,phase2VillaGrants} from './phase2-grants.mjs';
+import {readVillaGrantSelection,selectedPhase2Grant,grantState} from './phase2-grants.mjs';
 
 // User-relayed Game decisions. No Production activation/configuration path.
 export async function latestDecisionsEnabled(db,config){
@@ -19,10 +19,12 @@ export async function publicPackageVideoAllowed(db,villa,config){
  if(!villa)return false;
  if(config?.phase2Enabled!==true)return true;
  requirePhase2(config);requirePhase2Database(db,config);
- let selected=await selectedPhase2Grant(db,villa,config.phase2Clock?.()??Date.now());
- if(!selected){if((await phase2VillaGrants(db,villa)).length)return false;selected={packageId:villa.package_id};}
+ const now=config.phase2Clock?.()??Date.now();
+ const {grants,selected}=await readVillaGrantSelection(db,villa,now);
+ if(grants.length && grantState(selected,now)!=='ACTIVE')return false;
+ const packageId=grants.length ? selected.packageId : villa.package_id;
  const row=await db.prepare("SELECT value FROM system_settings WHERE key='phase2:v1:policy'").get();
- return phase2Capabilities(selected.packageId,row?JSON.parse(row.value):{}).video===true;
+ return phase2Capabilities(packageId,row?JSON.parse(row.value):{}).video===true;
 }
 function safePublication(job,now){
  if(job.status!=='published'||!Number.isFinite(Date.parse(job.publishedAt))||Date.parse(job.publishedAt)>now)return null;
