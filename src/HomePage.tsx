@@ -22,6 +22,7 @@ function HomeMasthead({intro, showcase, provinces, go, onSearch}: HomeProps & {i
   const {locale} = useUiLanguage();
   const [registry, setRegistry] = useState<RegistryState>(emptyRegistry);
   const [attempt, setAttempt] = useState(0);
+  const [usingLookup, setUsingLookup] = useState(false);
 
   useEffect(() => {
     if (!showcase) return;
@@ -44,17 +45,23 @@ function HomeMasthead({intro, showcase, provinces, go, onSearch}: HomeProps & {i
   const provinceLinks = provinces && (!showcase || registry.status !== "loading")
     ? <ProvinceExplorer completeSample={showcase && registry.status === "ready" && registry.villas.length < showcaseLimit ? registry.villas : undefined}/>
     : null;
-  const inlineProvinces = hasIntro && home.discovery?.showProvinceHint !== false;
   if (!hasIntro && !showcase && !provinces) return null;
 
-  return <div className="home-masthead"><div className={`home-mast-grid container${hasIntro && showcase ? " home-mast-pair" : ""}`}>
-    {hasIntro && <HomeShortcuts go={go} onSearch={onSearch} searchVisible={home.discovery?.searchVisible !== false}>
-      {inlineProvinces && provinceLinks}
-    </HomeShortcuts>}
-    {!hasIntro && (showcase || provinces) && <h1 className="home-sr-only">{locale === "en" ? "VillaCheck property registry" : "ทะเบียนที่พัก VillaCheck"}</h1>}
-    {showcase && <HomeVillaShowcase {...registry} onRetry={() => {setRegistry(emptyRegistry); setAttempt(value => value + 1);}}/>}
-    {!inlineProvinces && provinceLinks}
-  </div></div>;
+  const hasSearch = hasIntro && home.discovery?.searchVisible !== false;
+  return <div className="home-masthead">
+    {hasIntro || showcase ? <HomeVillaShowcase {...registry} intro={hasIntro} showRegistry={showcase}
+      interval={home.slideIntervalMs} usingLookup={usingLookup}
+      onRetry={() => {setRegistry(emptyRegistry); setAttempt(value => value + 1);}}/>
+      : <h1 className="home-sr-only">{locale === "en" ? "VillaCheck property registry" : "ทะเบียนที่พัก VillaCheck"}</h1>}
+    <div className="container home-tools" onFocusCapture={() => setUsingLookup(true)}
+      onBlurCapture={event => {if (!event.currentTarget.contains(event.relatedTarget)) setUsingLookup(false);}}>
+      {hasSearch && <HomeShortcuts go={go} onSearch={onSearch}/>}
+      {(showcase || provinces) && <div className="home-browse-row">
+        {provinceLinks}
+        {showcase && <a className="home-directory-link" href="/search">{locale === "en" ? "All properties" : "ดูทุกที่พัก"}<Icon name="arrow" size={16}/></a>}
+      </div>}
+    </div>
+  </div>;
 }
 
 type Check = {icon: IconName; title: string; summary: string; detail: string};

@@ -210,3 +210,72 @@ test('homepage uses each published property once and only offers provinces with 
   await provinceLinks.first().click();
   await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('province') === 'จันทบุรี');
 });
+
+test('photo banner waits for the cover, respects motion preferences and leaves the lookup stationary', {timeout: 60_000}, async t => {
+  const origin = await startBuiltApp(t);
+  const browser = await chromium.launch({channel: 'chrome', headless: true});
+  t.after(() => browser.close());
+  const context = await browser.newContext({viewport: {width: 390, height: 844}, reducedMotion: 'no-preference'});
+  const villas = ['one', 'two'].map((id, index) => ({
+    id, qr: 'VC-' + id, qrStatus: 'ACTIVE', name: index ? 'เรือนพักริมทะเล วิลล่าสำหรับครอบครัว จันทบุรี' : 'บ้านหนึ่ง',
+    province: index ? 'ประจวบคีรีขันธ์' : 'จันทบุรี', nameEn: index ? 'Long Beach Family Pool Villa by the Coast' : 'Seaview',
+    trustSummary: {qr:{status:'VERIFIED'},owner:{status:'NO_DATA'},bank:{status:'REGISTERED'}},
+    photoUrl: '/api/public/villa-photo/00000000-0000-4000-8000-00000000000' + index,
+  }));
+  await publicMocks(context, origin, Promise.resolve(), {villas});
+  let allowFirst;
+  const firstCover = new Promise(resolve => {allowFirst = resolve;});
+  t.after(() => allowFirst());
+  const photos = [];
+  await context.route('**/api/public/villa-photo/*', async route => {
+    const pathname = new URL(route.request().url()).pathname;
+    photos.push(pathname);
+    if (pathname === villas[0].photoUrl) await firstCover;
+    await route.fulfill({contentType:'image/svg+xml', body:'<svg xmlns="http://www.w3.org/2000/svg" width="500" height="300"><rect width="500" height="300" fill="navy"/></svg>'});
+  });
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.goto(origin, {waitUntil: 'domcontentloaded'});
+  const original = page.locator('.home-property-card').getByRole('heading', {name:villas[0].name, exact:true});
+  const second = page.locator('.home-property-card').getByRole('heading', {name:villas[1].name, exact:true});
+  const input = page.getByRole('searchbox');
+  await original.waitFor();
+  await page.locator('.home-record[aria-live="off"]').waitFor();
+  await page.clock.fastForward(16000);
+  assert.deepEqual(photos, [villas[0].photoUrl], 'a slow first cover is the only photo requested');
+  const before = await input.boundingBox();
+  allowFirst();
+  await page.locator('.home-scene[data-cover="true"]').waitFor();
+  await page.clock.fastForward(8100);
+  await second.waitFor();
+  assert.deepEqual(await input.boundingBox(), before);
+
+  await input.fill('search kept in place');
+  await page.clock.fastForward(18000);
+  assert.ok(await second.isVisible());
+  assert.equal(await input.inputValue(), 'search kept in place');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.locator('.home-gallery-controls button[aria-label="หยุดสไลด์ที่พัก"]').waitFor({state:'detached'});
+  await page.locator('.home-scene').focus();
+  await page.keyboard.press('Home');
+  await original.waitFor();
+  await page.clock.fastForward(18000);
+  assert.ok(await original.isVisible());
+  await page.keyboard.press('ArrowLeft');
+  await second.waitFor();
+  assert.equal(await input.inputValue(), 'search kept in place');
+
+  await page.setViewportSize({width:320, height:568});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const menu = page.locator('.mobile-menu-button');
+  await menu.click();
+  await page.getByRole('button', {name:'ภาษาอังกฤษ', exact:true}).filter({visible:true}).click();
+  if (await menu.getAttribute('aria-expanded') === 'true') await menu.click();
+  await page.locator('.home-property-card').getByRole('heading',{name:villas[1].nameEn}).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const compact = await input.boundingBox();
+  assert.ok(compact.y + compact.height <= 568, 'The English lookup fits on a short phone');
+  await page.getByRole('button', {name:'Next property'}).click();
+  await page.locator('.home-property-card').getByRole('heading',{name:villas[0].nameEn}).waitFor();
+  assert.deepEqual(await input.boundingBox(), compact, 'Different caption lengths cannot move the English lookup');
+});

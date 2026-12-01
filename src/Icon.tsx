@@ -34,6 +34,8 @@ export type IconName =
   | "chevron-left"
   | "chevron-right"
   | "key"
+  | "play"
+  | "pause"
   | "book";
 
 const paths: Record<IconName, ReactNode> = {
@@ -70,6 +72,8 @@ const paths: Record<IconName, ReactNode> = {
   "chevron-left": <path d="m15 6-6 6 6 6" />,
   "chevron-right": <path d="m9 6 6 6-6 6" />,
   key: <><circle cx="16.5" cy="7.5" r="4.5" /><path d="m13.3 10.7-10 10v-4h3v-3h3" /></>,
+  play: <path d="m8 5 11 7-11 7z" />,
+  pause: <><path d="M8 5v14M16 5v14" strokeWidth="3.2"/></>,
   book: <><path d="M12 6c-3-2-6-2.5-9-1v14c3-1.5 6-1 9 1 3-2 6-2.5 9-1V5c-3-1.5-6-1-9 1Zm0 0v14" /></>,
 };
 
