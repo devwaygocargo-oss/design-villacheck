@@ -1,5 +1,6 @@
 import useConfirmDialog from './useConfirmDialog';
-import {uiText} from "./uiLanguage";
+import {uiText,useUiLanguage} from "./uiLanguage";
+import RouteFeedback from "./RouteFeedback";
 import {localeTag} from "./uiLanguage";
 import {notifyPublicVillaVisibilityChanged} from "./publicVillaRefresh";
 import Advertising from "./Advertising";
@@ -15,6 +16,8 @@ import AdminReadiness from "./AdminReadiness";
 import AdminLeadList,{type Lead} from "./AdminLeadList";
 export default function AdminBusiness({page,go}:{page:Page;go:(page:Page)=>void}) {
  const {confirm,dialog}=useConfirmDialog();
+ const en=useUiLanguage().locale==="en";
+ const [canManageSystem,setCanManageSystem]=useState(false),[contactVisibility,setContactVisibility]=useState<boolean|null>(null);
  const [packages,setPackages]=useState<PackagePlan[]>([]),[draft,setDraft]=useState<PackagePlan|null>(null),[leads,setLeads]=useState<Lead[]>([]),[demo,setDemo]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
  const [canConfigurePackages,setCanConfigurePackages]=useState(false);
  const [demoAllowed,setDemoAllowed]=useState(false);
@@ -29,15 +32,30 @@ export default function AdminBusiness({page,go}:{page:Page;go:(page:Page)=>void}
  const load=async(showLoading=true)=>{
   const sequence=++loadSequence.current;if(showLoading)setLoading(true);
   try {
-   const account=await currentAccount();setCanConfigurePackages(Boolean(account.businessPermissions?.includes("packages.configure")));
+   const account=await currentAccount();if(sequence!==loadSequence.current)return;setCanConfigurePackages(Boolean(account.businessPermissions?.includes("packages.configure")));setCanManageSystem(Boolean(account.businessPermissions?.includes("system.configure")));
    if(page==="admin-packages"){const value=await api<{packages:PackagePlan[]}>("/admin/packages");if(sequence===loadSequence.current)setPackages(value.packages.filter(p=>![p.name,p.slug,p.id].some(value=>value?.toLowerCase().replace(/[\s_+-]/g,"")==="trustplus")));}
    if(page==="admin-leads"){const value=await api<{leads:Lead[]}>("/admin/leads");if(sequence===loadSequence.current)setLeads(value.leads);}
-   if(page==="admin-settings"){const configuration=await api<{releaseMode:string}>("/config");if(sequence===loadSequence.current)setDemoAllowed(["STAGING","STAGING_INTERACTIVE"].includes(configuration.releaseMode));const value=await api<{demoMode:boolean}>("/admin/settings");const visibility=await api<{visible:boolean}>("/admin/settings/demo-villas");if(sequence===loadSequence.current){setDemo(value.demoMode);setDemoVillasVisible(visibility.visible);}}
+   if(page==="admin-settings" && account.businessPermissions?.includes("system.configure")){
+     const [configuration, settings] = await Promise.all([api<{releaseMode:string}>("/config"), api<{demoMode:boolean;publicBookingContactsVisible?:boolean}>("/admin/settings")]);
+     if(sequence!==loadSequence.current)return;
+     const allowDemo=["STAGING","STAGING_INTERACTIVE"].includes(configuration.releaseMode);
+     setDemoAllowed(allowDemo);setDemo(settings.demoMode);
+     setContactVisibility(typeof settings.publicBookingContactsVisible==="boolean"?settings.publicBookingContactsVisible:null);
+     if(allowDemo){
+       const visibility=await api<{visible:boolean}>("/admin/settings/demo-villas");
+       if(sequence===loadSequence.current)setDemoVillasVisible(visibility.visible);
+     }
+   }
   } finally {if(sequence===loadSequence.current)setLoading(false);}
  };
  useEffect(()=>{let active=true;setError("");setMessage("");void load().catch(e=>{if(active)setError(e.message);});return()=>{active=false;loadSequence.current++;};},[page]);
- const save=async(path:string,data:unknown)=>{setBusy(true);setError("");try{await api(path,data);if(path==="/admin/settings/demo-villas")notifyPublicVillaVisibilityChanged();if(path.startsWith("/admin/packages"))setBaseline(JSON.stringify(data));await load(page!=="admin-leads");setMessage("บันทึกแล้ว");}catch(e){setError(e instanceof Error?e.message:"บันทึกไม่สำเร็จ");}finally{setBusy(false);}};
+ const save=async(path:string,data:unknown)=>{setBusy(true);setError("");try{await api(path,data);if(path==="/admin/settings/demo-villas" || (path==="/admin/settings" && typeof data==="object" && data!==null && "publicBookingContactsVisible" in data))notifyPublicVillaVisibilityChanged();if(path.startsWith("/admin/packages"))setBaseline(JSON.stringify(data));await load(page!=="admin-leads");setMessage("บันทึกแล้ว");}catch(e){setError(e instanceof Error?e.message:"บันทึกไม่สำเร็จ");}finally{setBusy(false);}};
  const blank=():PackagePlan=>({id:"",name:"",slug:"",description:"",amount:0,capacity:1,currency:"THB",billingCycle:"MONTHLY",trialMonths:0,features:[],maximumVerificationLevel:"VERIFIED",showPremiumBanner:false,isActive:true,sort_order:0});
+ if(page==="admin-settings" && !canManageSystem)return <PortalShell role="Admin" page={page} go={navigate}>
+   {loading ? <RouteFeedback variant="private"/> : <section className="ops-owner-panel"><h1>{en?"System settings":"ตั้งค่าระบบ"}</h1>
+     {error ? <RouteFeedback variant="private" state="error" onRetry={()=>{setError("");void load().catch(e=>setError(e.message));}}/> :
+     <p role="status">{en?"This area requires system settings access.":"พื้นที่นี้สำหรับบัญชีที่ได้รับสิทธิ์ตั้งค่าระบบ"}</p>}</section>}
+ </PortalShell>;
  if(page==="admin-packages"&&packages.some(p=>p.phase1DisplayOnly))return <PortalShell phase1 role="Admin" page={page} go={navigate}><h1>{uiText("ข้อมูลแพ็กเกจ Phase 1 (อ่านอย่างเดียว)")}</h1>{packages.filter(p=>p.isActive).map(p=><article key={p.id}><h2>{p.name}</h2><p>{uiText("ราคาเต็ม ฿")}{p.amount/100}{uiText(" · ลด ")}{p.promotion?.percent??0}{uiText("% · สุทธิ ฿")}{(p.netAmount??p.amount)/100}</p><p>{uiText(p.description)}</p></article>)}<p>{uiText("ยังไม่เปิดการแก้ Catalog, โปรโมชั่น หรือเงื่อนไขสิทธิ์ใหม่")}</p></PortalShell>
  return <PortalShell role="Admin" page={page} go={navigate}>{dialog}<h1>{page==="admin-packages"?uiText("จัดการแพ็กเกจ"):page==="admin-leads"?uiText("ผู้สนใจติดต่อ"):page==="admin-advertising"?uiText("โฆษณาและงาน Social Media"):page==="admin-reviews"?uiText("จัดการรีวิวลูกค้า"):page==="admin-owner-verification"?uiText("ตรวจยืนยันเจ้าของบ้าน"):uiText("ตั้งค่าระบบ")}</h1>{error&&<p role="alert">{uiText(error)}</p>}{message&&<p role="status">{uiText(message)}</p>}
  {page==="admin-packages"&&<section className="merchant-panel"><p>{uiText("ราคาและสิทธิ์ชุดเดียวกับหน้า Merchant · ต่อที่พัก ยังไม่รวม VAT · Basic Verify ราคาปกติ 990 บาท ช่วงโปรโมชั่นลด 100%")}</p><p>{uiText(basicVerificationNotice)}</p><div className="admin-package-comparison" role="region" aria-label={uiText("ตารางเปรียบเทียบแพ็กเกจ เลื่อนแนวนอนได้")} tabIndex={0}><table><caption>{uiText("เปรียบเทียบสิทธิ์ตามหน้า Merchant — ✓ มีสิทธิ์ / ✕ ไม่มีสิทธิ์")}</caption><thead><tr><th>{uiText("สิทธิ์")}</th>{packages.map(p=><th key={p.id}>{p.name}<br/>{uiText("฿")}{(p.amount/100).toLocaleString(localeTag())}</th>)}</tr></thead><tbody>{[...new Set(packages.flatMap(p=>p.features.map(f=>f.trim()).filter(Boolean)))].map(f=><tr key={f}><th>{uiText(f)}</th>{packages.map(p=><td key={p.id} aria-label={p.features.some(x=>x.trim()===f)?uiText("มีสิทธิ์"):uiText("ไม่มีสิทธิ์")}>{p.features.some(x=>x.trim()===f)?"✓":"✕"}</td>)}</tr>)}</tbody></table></div><button disabled={!canConfigurePackages} className="primary-button" onClick={()=>edit(blank())}>{uiText("เพิ่มแพ็กเกจ")}</button>{packages.map(p=><div key={p.id} className="button-row"><strong>{p.name}{uiText(" · ฿")}{p.amount/100} · {p.capacity} Villa · {p.isActive?uiText("เปิด"):uiText("ปิด")}</strong><button disabled={!canConfigurePackages} onClick={()=>edit(p)}>{uiText("แก้ไข")}</button></div>)}{canConfigurePackages&&draft&&<form className="portal-form" onSubmit={e=>{e.preventDefault();void save(draft.id?`/admin/packages/${draft.id}`:"/admin/packages",draft);}}>
@@ -49,6 +67,14 @@ export default function AdminBusiness({page,go}:{page:Page;go:(page:Page)=>void}
  <label><input type="checkbox" checked={draft.showPremiumBanner} onChange={e=>setDraft({...draft,showPremiumBanner:e.target.checked})}/>{uiText("สิทธิ์แบนเนอร์ Premium (ต้องผ่านเงื่อนไขเผยแพร่โฆษณา)")}</label><label><input type="checkbox" checked={draft.isActive} onChange={e=>setDraft({...draft,isActive:e.target.checked})}/>{uiText("เปิดใช้งาน")}</label><label>{uiText("Billing cycle")}<select value={draft.billingCycle} onChange={e=>setDraft({...draft,billingCycle:e.target.value})}><option value="MONTHLY">{uiText("30 วันจากบริษัทอนุมัติ")}</option></select></label><p>{uiText("ราคาต่อที่พัก ยังไม่รวม VAT · บาท / รอบบิล · หน้า Merchant ใช้ข้อมูลชุดเดียวกัน การเปลี่ยนราคาไม่แก้ยอดใบแจ้งชำระเดิม")}</p><button disabled={busy} className="primary-button">{uiText("บันทึกแพ็กเกจ")}</button></form>}</section>}
  {page==="admin-leads"&&loading&&<p role="status">{uiText("กำลังโหลดผู้สนใจ…")}</p>}
  {page==="admin-leads"&&!loading&&!error&&<AdminLeadList leads={leads} busy={busy} save={save}/>}
+ {page==="admin-settings"&&<section className="merchant-panel ops-contact-setting" aria-labelledby="ops-contact-policy">
+   <h2 id="ops-contact-policy">{en?"Public property booking contacts":"ช่องทางติดต่อที่พักบนเว็บสาธารณะ"}</h2>
+   <p>{en?"Contact name, booking phone and contact email from each published property profile.":"ชื่อผู้ติดต่อ เบอร์โทร และอีเมลที่ระบุสำหรับแต่ละที่พักที่เผยแพร่ในทะเบียน"}</p>
+   {contactVisibility!==null&&<p role="status">{contactVisibility?(en?"Visible to everyone, including guests":"เปิดอยู่ · ทุกคนดูได้โดยไม่ต้องเข้าสู่ระบบ"):(en?"Hidden on public profiles":"ปิดการแสดงบนโปรไฟล์สาธารณะ")}</p>}
+   <button type="button" className="outline-button" disabled={loading||busy||contactVisibility===null}
+     onClick={()=>void save("/admin/settings",{publicBookingContactsVisible:!contactVisibility})}>
+     {contactVisibility?(en?"Hide booking contacts":"ปิดการแสดงข้อมูลติดต่อ"):(en?"Show booking contacts":"เปิดการแสดงข้อมูลติดต่อ")}</button>
+ </section>}
  {page==="admin-settings"&&<section className="merchant-panel"><p><strong>{uiText("ตรวจสลิปโดย Admin")}</strong>{uiText(" · ตรวจยอดและเลขธุรกรรมก่อนอนุมัติ หรือระบุเหตุผลเมื่อส่งกลับให้ Merchant แนบใหม่")}</p>{demoAllowed&&<label><input type="checkbox" checked={demo} onChange={e=>setDemo(e.target.checked)}/>{uiText("Demo Mode · dummy slips and email outbox (no real money or emails)")}</label>}<button disabled={busy} className="primary-button" onClick={()=>void save("/admin/settings",{paymentVerificationMode:"MANUAL",demoMode:demo})}>{uiText("บันทึกการตั้งค่า")}</button></section>}
  {page==="admin-settings"&&demoAllowed&&<section className="merchant-panel"><h2>{uiText("แสดงที่พักสาธิตจากฐานข้อมูล")}</h2><p>{uiText("ใช้ข้อมูลในฐานที่เว็บเชื่อมอยู่ ปิดเพื่อซ่อนจากหน้าแรกและรายการค้นหา โดยไม่ลบข้อมูลหรือเปลี่ยนสิทธิ์สมาชิก รายการยังต้องผ่านอนุมัติและมี QR Active")}</p><label><input type="checkbox" checked={demoVillasVisible} disabled={loading||busy||!!error} onChange={e=>setDemoVillasVisible(e.target.checked)}/>{uiText("แสดง Demo Villas")}</label><p>{uiText("แยกจาก Demo Mode ของการชำระเงิน ลิงก์ QR เดิมยังตรวจได้ตามสิทธิ์")}</p><button disabled={loading||busy||!!error} className="primary-button" onClick={()=>void save("/admin/settings/demo-villas",{visible:demoVillasVisible})}>{uiText("บันทึกการแสดง Demo Villas")}</button></section>}
  {page==="admin-settings"&&<><div className="button-row"><button onClick={()=>go("admin-reviews")}>{uiText("จัดการรีวิวลูกค้า")}</button><button onClick={()=>go("admin-pending-villas")}>{uiText("ตรวจยืนยันเจ้าของบ้าน")}</button></div><AdminReadiness/><AdminAcceptance/></>}

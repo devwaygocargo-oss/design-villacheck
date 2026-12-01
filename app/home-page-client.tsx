@@ -1,22 +1,34 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import {usePathname} from "next/navigation";
+import {useSyncExternalStore} from "react";
+import RouteFeedback,{routeFeedbackVariant} from "../src/RouteFeedback";
 
-const VillaCheck = dynamic(() => import("../src/App"), {
-  ssr: false,
-  loading: () => (
-    <main data-villacheck-loading>
-      <h1>VillaCheck — ตรวจสอบข้อมูลที่พักก่อนโอนเงิน</h1>
-      <p>ค้นหาที่พัก ตรวจสอบสถานะ QR และเปรียบเทียบข้อมูลบัญชีก่อนชำระเงิน ผลการตรวจสอบไม่ใช่การรับประกันการจองหรือการชำระเงิน</p>
-      <nav aria-label="เมนูหลัก">
-        <a href="/search">ค้นหาที่พัก</a> ·{" "}
-        <a href="/#page=scan">ตรวจสอบ QR</a> ·{" "}
-        <a href="/#page=privacy">นโยบายความเป็นส่วนตัว</a>
-      </nav>
-    </main>
-  ),
-});
+function subscribeLocation(notify:()=>void) {
+  window.addEventListener("hashchange",notify);
+  window.addEventListener("popstate",notify);
+  window.addEventListener("app-navigation",notify);
+  return ()=>{
+    window.removeEventListener("hashchange",notify);
+    window.removeEventListener("popstate",notify);
+    window.removeEventListener("app-navigation",notify);
+  };
+}
+const currentHash=()=>window.location.hash;
+const serverHash=()=>"";
+
+function InitialFeedback({error,retry}:{error?:Error|null;retry?:()=>void}) {
+  const pathname=usePathname();
+  const hash=useSyncExternalStore(subscribeLocation,currentHash,serverHash);
+  const variant=routeFeedbackVariant(pathname,hash);
+  return error
+    ? <RouteFeedback initial variant={variant} state="error" onRetry={retry??(()=>window.location.reload())}/>
+    : <RouteFeedback initial variant={variant}/>;
+}
+
+const VillaCheck = dynamic(()=>import("../src/App"), {ssr:false,loading:InitialFeedback});
 
 export default function HomePageClient() {
-  return <VillaCheck />;
+  return <VillaCheck/>;
 }

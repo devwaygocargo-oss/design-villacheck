@@ -1,3 +1,5 @@
+import StaffOverview from "./AdminApprovalNotice";
+import RouteFeedback from "./RouteFeedback";
 import Phase2Countdown from "./Phase2Countdown";
 import MerchantQrScans from "./MerchantQrScans";
 import VillaTrialInfo from "./VillaTrialInfo";
@@ -126,7 +128,8 @@ export default function Backoffice({
   const copy=(th:string,en:string)=>locale==='en'?en:th;
   const admin = page.startsWith("admin-")
   const [store, setStore] = useState<Store | null>(null)
-  const [displayName, setDisplayName] = useState("")
+  const [financeAllowed, setFinanceAllowed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -158,7 +161,7 @@ export default function Backoffice({
   }, [page])
   useEffect(() => {
     setLoading(true)
-    setDisplayName("")
+    setFinanceAllowed(false)
     setStore(null)
     setSelected("")
     let cancelled = false
@@ -179,7 +182,7 @@ export default function Backoffice({
             )
           return
         }
-        if (!cancelled) setDisplayName(user.name.trim() || user.email.split("@")[0] || "เจ้าของที่พัก")
+        if (!cancelled) setFinanceAllowed(user.businessPermissions?.includes("payments.review") === true)
         const attempt=new URLSearchParams(window.location.search).get("paymentAttempt")
         if(attempt && !admin) {
           try { await api(`/payments/attempt?id=${encodeURIComponent(attempt)}`) }
@@ -205,7 +208,7 @@ export default function Backoffice({
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [admin])
+  }, [admin, loadAttempt])
   const perform = async (path: string, data: unknown, success: string) => {
     if (busyRef.current) return null
     busyRef.current = true
@@ -389,18 +392,11 @@ export default function Backoffice({
     }catch(error){setMessage(error instanceof Error?error.message:translateSystem('อัปโหลดไม่สำเร็จ'))}finally{preparingMediaRef.current=false;setPreparingMedia(false)}
 
   }
-  if (loading || !store)
-    return (
-      <PortalShell role={admin ? "Admin" : "Merchant"} page={page} go={go}>
-        <h1>{loading ? translateSystem("กำลังโหลดข้อมูล") : translateSystem("โหลดข้อมูลไม่สำเร็จ")}</h1>
-        <p role="alert">{message}</p>
-        <button
-          className="outline-button"
-          onClick={() => window.location.reload()}
-        >
-          {translateSystem("ลองใหม่")}</button>
-      </PortalShell>
-    )
+  if (loading || !store) return <PortalShell role={admin ? "Admin" : "Merchant"} page={page} go={go}>
+    {loading ? <RouteFeedback variant="private" title={copy("กำลังเปิดพื้นที่ทำงาน…","Opening your workspace…")}/>
+      : <RouteFeedback variant="private" state="error" title={copy("โหลดข้อมูลพื้นที่ทำงานไม่สำเร็จ","Could not load the workspace")}
+          description={message || undefined} onRetry={() => setLoadAttempt(n => n + 1)}/>}
+  </PortalShell>;
   const phase1=["PRELAUNCH","PHASE1","PHASE1_PUBLIC","STAGING_INTERACTIVE","MEMBER_PREVIEW"].includes(store.releaseMode||"")
   const currentVillas = store.villas.filter(v => !v.archived)
   const active = store.villas.find((v) => v.id === selected)
@@ -491,15 +487,7 @@ export default function Backoffice({
       if(next!==page&&unsavedVillaDraft&&!window.confirm(copy("ออกจากหน้านี้หรือไม่ รูป เอกสาร หรือข้อความที่ยังไม่บันทึกต้องใส่ใหม่", "Leave this page? You will need to reselect files and re-enter any unsaved text.")))return;
       go(next,item);
     }}>
-      {!admin&&store.user.capabilities?.user&&<button className="text-button" onClick={()=>go("user-dashboard")}>{translateSystem("กลับไปบัญชี User")}</button>}
-      {page === "owner-dashboard" && displayName && <p className="user-greeting">{translateSystem("สวัสดี")}{" "}{displayName}</p>}
-      {freePeriodBanner}
-      {dashboard&&admin&&<MembershipDashboardCard role="admin" go={go}/>}
-      <div className="portal-head">
-        <div>
-          <span className="kicker">
-            {admin ? "OPERATIONS / VILLACHECK" : translateSystem("ดูแลที่พักของคุณ")}
-          </span>
+      <div className="portal-head"><div>
           <h1>
             {adding
               ? translateSystem("เพิ่มที่พัก")
@@ -511,9 +499,11 @@ export default function Backoffice({
                       ? translateSystem("ทะเบียน QR")
                       : dashboard
                         ? admin ? translateSystem("ภาพรวมผู้ดูแลระบบ") : translateSystem("ภาพรวมผู้ประกอบการ")
-                        : translateSystem("ที่พักของคุณ")}
+                        : admin ? copy("ทะเบียนที่พักทั้งหมด","Property registry") : translateSystem("ที่พักของคุณ")}
           </h1>
-          <p>{!admin ? dashboard ? translateSystem("การแจ้งเตือนและสิ่งที่ต้องทำ") : translateSystem("จัดการข้อมูลที่พักและติดตามผลการตรวจสอบ") : phase1 ? translateSystem("ข้อมูลที่พักและ QR · สิทธิ์ทดลอง 90 วันเริ่มหลังอนุมัติครบ") : translateSystem("ข้อมูลที่พักและ QR ในระบบ")}</p>
+          <p>{dashboard ? admin ? copy("เปิดรายการเพื่อดูหลักฐานและบันทึกผลตรวจ","Open a case to review evidence and record a decision.")
+            : copy("ติดตามสิ่งที่ต้องแก้ไขและผลตรวจที่พักของคุณ","Track requested changes and review results for your properties.")
+            : admin ? copy("ค้นหาที่พักและเปิดดูรายละเอียดจากทะเบียน","Find a property and open its registry record.") : translateSystem("จัดการข้อมูลที่พักและติดตามผลการตรวจสอบ")}</p>
         </div>
         {!admin && !adding && !dashboard && page!=="owner-package" && page!=="owner-pending" && (
           <button
@@ -524,7 +514,8 @@ export default function Backoffice({
             {translateSystem("+ เพิ่มที่พัก")}</button>
         )}
       </div>
-      {(admin || !dashboard) && <div className="merchant-demo">
+      {!dashboard && freePeriodBanner}
+      {!admin && !dashboard && <div className="merchant-demo">
         {!admin&&store.freePeriod ? translateSystem("ช่วงใช้ฟรีรับสิทธิ์ Online Verify เพิ่มที่พักได้ไม่จำกัด โดยแต่ละที่พักต้องผ่านการตรวจสอบก่อนเผยแพร่") : !admin&&dashboard ? translateSystem("เพิ่มที่พัก แนบเอกสาร และติดตามผลการตรวจสอบได้ในที่เดียว") : phase1 ? translateSystem("ส่งข้อมูลและเอกสารให้ครบ สิทธิ์ทดลอง 90 วันเริ่มเมื่อผ่านอนุมัติ ไม่มีค่าใช้จ่าย") : translateSystem("แพ็กเกจคิดต่อที่พัก ต่อเดือน รวมภาษี · แต่ละที่พักต้องผ่าน Admin อนุมัติ · Basic Verify ราคาปกติ 990 บาท ช่วงโปรโมชั่นลด 100%")}
       </div>}
 
@@ -537,48 +528,13 @@ export default function Backoffice({
         </div>
       )}
 
-      {dashboard && admin && (
-        <>
-          <div className="metric-grid">
-            {[
-              ["ที่พักทั้งหมด", currentVillas.length],
-              [
-                "รอตรวจเอกสาร",
-                currentVillas.filter((v) => v.status === "pending").length,
-              ],
-              [
-                "QR ใช้งานได้",
-                currentVillas.filter(
-                  (v) => v.qrStatus === "ACTIVE",
-                ).length,
-              ],
-              [
-                admin ? translateSystem("รอชำระเงิน") : translateSystem("ต้องแก้ไข"),
-                currentVillas.filter((v) => admin ? v.paymentPending : v.status==="changes").length,
-              ],
-            ].map(([label, count]) => (
-              <div className="metric-card" key={label}>
-                <span>{translateSystem(String(label))}</span>
-                <strong>{count}</strong>
-                <small>{translateSystem("อัปเดตจากรายการในระบบ")}</small>
-              </div>
-            ))}
-          </div>
-          {!phase1&&admin&&<section className="merchant-panel"><h2>{translateSystem("งานดูแลหน้าบ้าน")}</h2><p>{translateSystem("ตรวจข้อมูลและสิทธิ์ให้ครบก่อนแสดงต่อผู้ค้นหาที่พัก")}</p><div className="button-row">{([["admin-cms","เนื้อหาเว็บไซต์ / ข่าวสาร"],["admin-pending-villas","ตรวจที่พัก"],["admin-owner-verification","ยืนยันเจ้าของบ้าน"],["admin-reviews","กลั่นกรองรีวิว"],["admin-advertising","โฆษณา / ไฟล์ Social"],["admin-subscriptions","สิทธิ์รายที่พัก"],["admin-users","บัญชี User"],["admin-owners","บัญชี Merchant"]] as [Page,string][]).map(([target,label])=><button key={target} onClick={()=>go(target)}>{translateSystem(label)}</button>)}</div></section>}
-          <div className="merchant-steps">
-            {[
-              phase1 ? translateSystem("01 ส่งข้อมูลที่พักเพื่อรอตรวจสอบ") : translateSystem("01 สมัครและเพิ่มที่พัก"),
-              "02 ส่งเอกสารให้ทีมตรวจสอบ",
-              "03 ทีมอนุมัติตามเกณฑ์",
-              phase1 ? (getLocale()==="en"?"04 Start the 90-day trial after complete approval":"04 เริ่มใช้ฟรี 90 วันหลังอนุมัติครบ") : translateSystem("04 แต่ละที่พักมี QR แยกกัน"),
-            ].map((step) => (
-              <span key={step}>{translateSystem(step)}</span>
-            ))}
-          </div>
-        </>
-      )}
-      {!admin && dashboard && <MerchantOverview go={go} summary={store.merchantActions} onRefresh={async()=>{setStore(await api<Store>("/state"))}}/>}
+      {dashboard && admin && <>
+        <StaffOverview villas={currentVillas} finance={financeAllowed} showNotifications={!phase1} go={go}/>
+        <MembershipDashboardCard role="admin" go={go}/>
+      </>}
+      {!admin && dashboard && <MerchantOverview key={store.user.id} go={go} summary={store.merchantActions} onRefresh={async()=>{setStore(await api<Store>("/state"))}}/>}
       {!admin&&dashboard&&store.villas.length===0&&store.user.capabilities?.user&&<section className="merchant-panel merchant-empty"><h2>{translateSystem("เริ่มต้นจาก Villa แรก")}</h2><p>{translateSystem("คุณยังไม่มีที่พัก เพิ่มได้เมื่อพร้อม หรือกลับไปใช้บัญชี User")}</p><button className="primary-button" onClick={()=>go("owner-add-villa")}>{translateSystem("+ เพิ่มที่พัก")}</button></section>}
+      {!admin&&dashboard&&freePeriodBanner}
       {!admin&&dashboard&&<Phase2Countdown rows={store.villas.map(v=>({id:v.id,name:v.name,access:v.phase2Access}))}/>}
       {!admin&&dashboard&&<MembershipDashboardCard role="merchant" go={go}/>}
       {!admin&&dashboard&&<MerchantQrScans villas={store.villas} go={go} onRefresh={async()=>{setStore(await api<Store>("/state"))}}/>}
@@ -622,6 +578,7 @@ export default function Backoffice({
               </label>
             ))}
            </div>
+           <p className="portal-note">{copy("ใช้เบอร์และอีเมลสำหรับจอง ชื่อผู้ประกอบการและช่องทางเหล่านี้สามารถแสดงบนโปรไฟล์สาธารณะเมื่อที่พักผ่านการอนุมัติ","Use booking contacts here. The operator name, property phone and contact email can appear on the approved public profile.")}</p>
            <label>{translateSystem("คำอธิบายที่พัก")}<textarea name="description" maxLength={5000} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
            <label><span>{translateSystem("จำนวนผู้พักสูงสุด")}</span><input type="number" min="1" max="1000" step="1" value={form.guestCapacity} onChange={e=>setForm({...form,guestCapacity:e.target.value})}/></label>
           </div>
@@ -664,7 +621,7 @@ export default function Backoffice({
         </>
       ) : (
         <>
-          {!billing && !editing && !detailPage && (admin || !dashboard) && <>
+          {!billing && !editing && !detailPage && !dashboard && <>
           {page === "owner-villas" && <p role="status">{translateSystem("ที่พักของคุณทั้งหมด")}{" "}{currentVillas.length} {" "}{translateSystem("รายการ · แสดง")}{" "}{list.length} {" "}{translateSystem("รายการ")}</p>}
           <div className="merchant-toolbar">
             <input
@@ -707,7 +664,7 @@ export default function Backoffice({
               )}
             </div>
           )}
-          <div className={`merchant-list${page === "admin-dashboard" ? " admin-overview-villas" : ""}`}>
+          <div className="merchant-list">
             {list.map(v=>renderVillaCard(v))}
           </div>
           </>}
@@ -737,7 +694,7 @@ export default function Backoffice({
                     if(error instanceof ApiError && error.status===401)go(admin ? "admin-login" : "owner-auth");
                     setMessage(error instanceof Error?error.message:translateSystem("บันทึกไม่สำเร็จ กรุณาลองใหม่"));
                   }finally{busyRef.current=false;setBusy(false);}
-                }}><h2>{translateSystem("แก้ไขข้อมูล Villa")}</h2><p role="status" className="merchant-status">{translateSystem("สถานะ:")}{" "}{translateSystem(status(active))}</p><label><span>{translateSystem("จำนวนผู้พักสูงสุด")}</span><input type="number" min="1" max="1000" step="1" value={form.guestCapacity} onChange={e=>setForm({...form,guestCapacity:e.target.value})}/></label><div className="merchant-edit-cover"><VillaPhotoInput url={form.photoUrl} photo={photo} onChange={setPhoto} onBusyChange={setPhotoUploading}/></div>{(form.photoUrl||photo)&&<button type="button" className="outline-button" onClick={()=>{setPhoto(null);setForm(current=>({...current,photoUrl:""}))}}>{translateSystem("นำรูปปกออกจากข้อมูลที่ส่งตรวจ")}</button>}<label>{translateSystem("วันที่ถ่ายภาพ (หากทราบ)")}<input type="date" value={form.photoTakenAt} onChange={e=>setForm({...form,photoTakenAt:e.target.value})}/></label><p>{translateSystem("การแก้ข้อมูลจะส่งให้ Admin ตรวจใหม่ โดยใช้ QR เดิมหลังอนุมัติ")}</p>{(["name","nameEn","province","merchant","phone","bankName","accountName","accountNumber"] as const).map(k=><label key={k}>{translateSystem(({name:"ชื่อที่พักภาษาไทย",nameEn:"ชื่อที่พักภาษาอังกฤษ",province:"จังหวัด",merchant:"ชื่อผู้ประกอบการ",phone:"เบอร์ติดต่อ",bankName:"ธนาคาร",accountName:"ชื่อบัญชี",accountNumber:"เลขบัญชี"} as Record<string,string>)[k] || k)}<input required={["name","nameEn","province","merchant"].includes(k)} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}<label>{translateSystem("คำอธิบายที่พัก")}<textarea name="description" maxLength={5000} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label></form></PropertyWriteFieldset></>}
+                }}><h2>{translateSystem("แก้ไขข้อมูล Villa")}</h2><p className="portal-note">{copy("ชื่อผู้ประกอบการ เบอร์และอีเมลสำหรับจองเป็นข้อมูลติดต่อของโปรไฟล์สาธารณะ","The operator name, booking phone and contact email are the public profile contact fields.")}</p><p role="status" className="merchant-status">{translateSystem("สถานะ:")}{" "}{translateSystem(status(active))}</p><label><span>{translateSystem("จำนวนผู้พักสูงสุด")}</span><input type="number" min="1" max="1000" step="1" value={form.guestCapacity} onChange={e=>setForm({...form,guestCapacity:e.target.value})}/></label><div className="merchant-edit-cover"><VillaPhotoInput url={form.photoUrl} photo={photo} onChange={setPhoto} onBusyChange={setPhotoUploading}/></div>{(form.photoUrl||photo)&&<button type="button" className="outline-button" onClick={()=>{setPhoto(null);setForm(current=>({...current,photoUrl:""}))}}>{translateSystem("นำรูปปกออกจากข้อมูลที่ส่งตรวจ")}</button>}<label>{translateSystem("วันที่ถ่ายภาพ (หากทราบ)")}<input type="date" value={form.photoTakenAt} onChange={e=>setForm({...form,photoTakenAt:e.target.value})}/></label><p>{translateSystem("การแก้ข้อมูลจะส่งให้ Admin ตรวจใหม่ โดยใช้ QR เดิมหลังอนุมัติ")}</p>{(["name","nameEn","province","merchant","phone","bankName","accountName","accountNumber"] as const).map(k=><label key={k}>{translateSystem(({name:"ชื่อที่พักภาษาไทย",nameEn:"ชื่อที่พักภาษาอังกฤษ",province:"จังหวัด",merchant:"ชื่อผู้ประกอบการ",phone:"เบอร์ติดต่อ",bankName:"ธนาคาร",accountName:"ชื่อบัญชี",accountNumber:"เลขบัญชี"} as Record<string,string>)[k] || k)}<input required={["name","nameEn","province","merchant"].includes(k)} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}<label>{translateSystem("คำอธิบายที่พัก")}<textarea name="description" maxLength={5000} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label></form></PropertyWriteFieldset></>}
                 {!editing&&<div className="villa-image"><DemoPhoto demo={active.demoImage} src={active.photoUrl} alt={active.name} style={{width:"100%",maxHeight:360,objectFit:"cover",borderRadius:12}}/><StatusCornerRibbon villa={active}/></div>}
 <fieldset disabled={!admin&&active.phase2Access?.canEdit===false} style={{border:0,padding:0,minWidth:0}}>                <section id="edit-documents" className={editing?"merchant-edit-section":""}>
                 {editing&&<><h2>{translateSystem("เอกสารประกอบการตรวจสอบ")}</h2><div className="merchant-edit-primary-document"><h3>{translateSystem("เอกสารหลักของที่พัก")}</h3><p>{active.document.name}</p><a className="outline-button" href={active.document.data} download={active.document.name}>{translateSystem("ดาวน์โหลดเอกสาร")}</a>{["changes","rejected"].includes(active.status)&&<PropertyWriteFieldset><label>{translateSystem("แนบเอกสารใหม่เพื่อส่งตรวจอีกครั้ง")}<input ref={primaryFileInput} type="file" disabled={busy||uploading} accept="application/pdf,image/jpeg,image/png" onChange={e=>void readFile(e.target.files?.[0])}/></label>{upload&&<p role="status">{upload.name}</p>}{replacementInvalid&&<p role="alert">{message}</p>}{(upload||replacementInvalid)&&<button type="button" className="outline-button" disabled={busy||uploading} onClick={()=>{setUpload(null);setReplacementInvalid(false);setMessage("");if(primaryFileInput.current)primaryFileInput.current.value="";}}>{getLocale()==="en"?"Cancel document replacement":"ยกเลิกการเปลี่ยนเอกสาร"}</button>}</PropertyWriteFieldset>}</div></>}
@@ -800,7 +757,7 @@ export default function Backoffice({
                 {!admin&&!editing&&<Reviews villaId={active.id} mode="merchant"/>}
               </section>
             )}
-          {!phase1 && (admin || billing) && (
+          {!phase1 && (admin ? financeAllowed : billing) && (
             <section className="merchant-panel merchant-mail">
               <h2>
                 {translateSystem("ประวัติการส่งอีเมล")}{" "}<small>{store.mails.length} {" "}{translateSystem("รายการ")}</small>
@@ -891,8 +848,10 @@ export function MerchantVerification({
     setLoading(!background)
     if (!background) setVilla(null)
     setError("")
+    const request=new AbortController();
+    const timeout=window.setTimeout(()=>request.abort(),15000);
     void api<VerificationVilla & {qr?:string}>(
-      `${adminView?"/admin/qr-verification":"/public/qr"}/${encodeURIComponent(reference)}`,
+      `${adminView?"/admin/qr-verification":"/public/qr"}/${encodeURIComponent(reference)}`,undefined,{signal:request.signal},
     )
       .then((value) => {
         if (!cancelled) {
@@ -916,10 +875,11 @@ export function MerchantVerification({
         }
       })
       .finally(() => {
+        window.clearTimeout(timeout);
         if (!cancelled) setLoading(false)
       })
     return () => {
-      cancelled = true
+      cancelled = true; window.clearTimeout(timeout); request.abort();
     }
   }, [reference,adminView,publicRevision])
   const isAdmin = adminView || villa?.viewerRole === "admin";

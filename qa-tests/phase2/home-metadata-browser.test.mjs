@@ -279,3 +279,51 @@ test('photo banner waits for the cover, respects motion preferences and leaves t
   await page.locator('.home-property-card').getByRole('heading',{name:villas[0].nameEn}).waitFor();
   assert.deepEqual(await input.boundingBox(), compact, 'Different caption lengths cannot move the English lookup');
 });
+
+test('a failed public startup can retry in place while the public navigation stays available', {timeout: 55_000}, async t => {
+  const origin=await startBuiltApp(t);
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  await publicMocks(context,origin,Promise.resolve());
+  let respond, attempts=0;
+  const first=new Promise(resolve=>{respond=resolve;});
+  t.after(()=>respond());
+  await context.route('**/api/config', async route=>{
+    if(++attempts===1){await first;return route.fulfill({status:503,json:{error:'Test connection interrupted'}});}
+    return route.fulfill({json:{}});
+  });
+  const page=await context.newPage();
+  await page.goto(origin+'/search',{waitUntil:'domcontentloaded'});
+  await page.locator('.vc-boot-public .vc-route-feedback[data-state="loading"]').waitFor({state:'attached'});
+  const header=page.locator('header .home-logo-link');
+  assert.ok(await header.isVisible());
+  assert.equal(await page.locator('.vc-boot-public .vc-feedback-ring').count(),0);
+  respond();
+  await page.locator('.vc-boot-public').getByRole('button',{name:'ลองอีกครั้ง'}).click();
+  await page.locator('.vc-v2-directory .vc-v2-directory-empty').waitFor();
+  assert.ok(await header.isVisible());
+  assert.equal(new URL(page.url()).pathname,'/search');
+});
+
+test('staff can reach daily work but a direct finance URL cannot mount the receiving account screen', {timeout: 55_000}, async t => {
+  const origin=await startBuiltApp(t);
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext();
+  await publicMocks(context,origin,Promise.resolve());
+  const staff={id:'staff-fixture',role:'admin',name:'Document reviewer',email:'reviewer@synthetic.invalid',businessPermissions:['dashboard.read','kyc.review','villas.manage']};
+  await context.route('**/api/auth/admin-me', route=>route.fulfill({json:{user:staff,csrf:'local-fixture'}}));
+  await context.route('**/api/phase2/workspaces',route=>route.fulfill({json:{workspaces:[{id:'admin',href:'/admin'}]}}));
+  await context.route('**/api/phase2/catalog',route=>route.fulfill({json:{canBindOwner:false}}));
+  let bankReads=0;
+  await context.route('**/api/admin/receiving-bank',route=>{bankReads++;return route.fulfill({status:403,json:{error:'Forbidden'}});});
+  const page=await context.newPage();
+  await page.goto(origin+'/admin#page=admin-receiving-bank');
+  await page.getByRole('heading',{name:'พื้นที่นี้ต้องใช้สิทธิ์เพิ่มเติม'}).waitFor();
+  assert.equal(bankReads,0);
+  const nav=page.locator('#portal-menu');
+  assert.ok(await nav.getByRole('button',{name:'คิวตรวจเอกสาร'}).isVisible());
+  assert.equal(await nav.locator('[data-page="admin-receiving-bank"]').count(),0);
+  assert.equal(await nav.locator('[data-page="admin-payments"]').count(),0);
+});

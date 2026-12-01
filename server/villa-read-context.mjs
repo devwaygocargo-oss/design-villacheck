@@ -1,3 +1,4 @@
+import {bookingContactSettingKey} from './booking-contact.ts';
 // Request-scoped batches: no cross-request caching of QR status or permissions.
 export async function selectByIds(db, prefix, ids, suffix="") {
   const unique=[...new Set(ids.filter(Boolean))],rows=[];
@@ -7,7 +8,7 @@ export async function selectByIds(db, prefix, ids, suffix="") {
   }
   return rows;
 }
-export async function loadTrustContext(db,villas,{reviews=false,qr=true,directory=false,publicEvidence=directory,planCache}={}) {
+export async function loadTrustContext(db,villas,{reviews=false,qr=true,directory=false,publicEvidence=directory,bookingContacts=false,planCache}={}) {
   if(!villas.length)return {subscriptions:new Map(),plans:new Map(),settings:new Map()};
   const keys=villas.flatMap(v=>[
     'villa_archive:'+v.id, 'villa_free_trial:'+v.id, 'merchant_free_period:'+v.owner_id,
@@ -18,6 +19,7 @@ export async function loadTrustContext(db,villas,{reviews=false,qr=true,director
     ...(qr ? ['villa_qr:'+v.id] : []),
     ...(reviews ? ['villa_review:'+v.id,'villa_page:'+v.id] : []),
   ]);
+  if (bookingContacts || (directory && publicEvidence)) keys.push(bookingContactSettingKey);
   const [subscriptions,plans,settings]=await Promise.all([
     selectByIds(db,"SELECT owner_id,lifecycle,expires FROM subscriptions WHERE owner_id",villas.map(v=>v.owner_id)),
     planCache ? [] : db.prepare("SELECT * FROM package_catalog").all(),

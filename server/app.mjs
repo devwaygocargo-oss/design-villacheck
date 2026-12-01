@@ -33,6 +33,7 @@ import {beginUnifiedCredentials,finishUnifiedCredentials} from './unified-creden
 import {findRoleOtpContact,roleOtpContactVerified,assertProfileOtpPhoneAvailable} from './role-otp-contacts.mjs';
 import {selfRegisteredStagingMerchant,stagingAdminVillas} from './staging-property-workflow.mjs';
 import {guestRegistryComparison,publicTrustSummary,registryPrecheckApi,registryPrecheckRoute,registryAccount,registryContactPhone} from "./registry-precheck.mjs";
+import {bookingContactSettingKey,bookingContactsVisible,publishedBookingContact} from "./booking-contact.ts";
 import {propertyUpload} from './property-upload.mjs';
 import {sendPropertyFile} from './send-property-file.mjs';
 import {sendReviewMedia} from "./review-media.mjs";
@@ -1070,6 +1071,7 @@ export function createApp(db, config, transport) {
               updated: v.reviewed_at || null,
               createdAt: v.created,
               ...trust,
+              merchantName: bookingContactsVisible(context.settings.get(bookingContactSettingKey)) ? trust.merchantName : undefined,
               qrStatus,
               trustSummary:await publicTrustSummary(db,v,qrStatus,context),
             };
@@ -1089,7 +1091,7 @@ export function createApp(db, config, transport) {
         if(adminQrVerification){viewer=await auth(req);if(viewer.role!=="admin")fail(403,"เฉพาะ Admin")}
         const reference=decodeURIComponent(path.slice(adminQrVerification?"/api/admin/qr-verification/".length:15))
         const v=adminQrVerification?await db.prepare("SELECT * FROM villas WHERE qr=?").get(reference):await resolvePublicQr(db,reference,{...membershipTrustOptions,includeInactive:!config.phase2Enabled})
-        const qrContext=v?await loadTrustContext(db,[v]):null
+        const qrContext=v?await loadTrustContext(db,[v],{bookingContacts:!adminQrVerification}):null
         const qrTrust=v?await trustDto(db,v,qrContext):null
         const qrFreePeriod=v?await merchantFreePeriod(db,v.owner_id,Date.now(),qrContext):null
         const publicTrust=!adminQrVerification?qrTrust:null
@@ -1103,6 +1105,8 @@ export function createApp(db, config, transport) {
         const qrStatus=adminQrVerification?qrTrust.qrStatus:publicTrust.publicQrStatus||publicTrust.qrStatus;
         if (!adminQrVerification && (v.status !== "approved"||qrStatus!=="ACTIVE")) {const trust=publicTrust;return json({qr:v.qr,status:v.status,ownerVerification:null,valid:false,locked:true,premiumBanner:false,qrStatus,trustSummary:await publicTrustSummary(db,v,"INACTIVE",qrContext),verificationLevel:"REGISTERED",verificationStatus:trust.verificationStatus})}
         const unlocked = adminQrVerification && viewer?.role === "admin" && viewer.businessPermissions?.includes('payments.review');
+        const publishContact = !adminQrVerification && !config.publicPublicationDisabled && !config.internalAdminSetup &&
+          !isDemoVilla(v) && bookingContactsVisible(qrContext.settings.get(bookingContactSettingKey));
         const disclosedBank=unlocked?await registryAccount(db,v):null,disclosedPhone=unlocked?await registryContactPhone(db,v):null;
         const details=await storedVillaDetails(db,v);
         const facts=publicVillaFacts(v,details);
@@ -1140,6 +1144,8 @@ export function createApp(db, config, transport) {
           reviewedAt: v.reviewed_at,
           ...(adminQrVerification ? { reviewedByAdminId: v.reviewed_by } : {}),
           ...qrTrust,
+          merchantName: adminQrVerification || publishContact ? qrTrust.merchantName : undefined,
+          ...(publishContact ? {bookingContact: publishedBookingContact(v)} : {}),
           qrStatus:adminQrVerification?qrTrust.qrStatus:qrTrust.publicQrStatus||qrTrust.qrStatus,
           ...(unlocked
             ? {

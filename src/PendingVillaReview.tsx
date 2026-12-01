@@ -41,40 +41,45 @@ export default function PendingVillaReview({villa,busy,onReview,plan,packageErro
  ];
  return <article className={"merchant-panel pending-villa pending-review"+(tab==="documents"?" pending-review-document-focus":"")} aria-label={copy("รออนุมัติ ","Pending review: ")+villa.name}>
   <header className="pending-review-hero">
-   <figure className="pending-review-cover">
-    <figcaption>{copy("รูปหน้าปก","Cover photo")}</figcaption>
-    <div className="pending-review-cover-frame">
-     {hasCover?<DemoPhoto key={villa.photoUrl+coverAttempt} src={villa.photoUrl} demo={villa.demoImage} alt={copy("รูปหน้าปก ","Cover photo: ")+villa.name} onError={()=>setFailedCover(villa.photoUrl)}/>:<p className="pending-review-no-cover">{copy("ยังไม่ได้แนบรูปหน้าปก","No cover photo attached")}</p>}
-    </div>
-    {hasCover&&<a className="pending-review-cover-link" href={villa.photoUrl} target="_blank" rel="noopener noreferrer">{copy("เปิดรูปปกขนาดเต็ม ↗","Open full-size cover ↗")}</a>}
-    {hasCover&&coverFailed&&<div role="status" className="pending-review-cover-error"><p>{copy("โหลดรูปหน้าปกไม่สำเร็จ","Unable to load the cover photo")}</p><button type="button" className="outline-button" onClick={()=>{setFailedCover(null);setCoverAttempt(value=>value+1)}}>{copy("โหลดรูปอีกครั้ง","Retry image")}</button></div>}
-   </figure>
    <div className="pending-review-summary">
     <span className="pending-review-status">{request?.startedAt?copy("อยู่ระหว่างการพิจารณา","Under review"):copy("รอตรวจสอบ","Awaiting review")}</span>
     <h2>{en?villa.nameEn||villa.name:villa.name}</h2>
-    <dl className="pending-review-facts">
-     <div><dt>{uiText("จังหวัด")}</dt><dd>{uiText(villa.province)}</dd></div>
-     <div><dt>{uiText("จำนวนผู้เข้าพักสูงสุด")}</dt><dd>{villa.guestCapacity==null?uiText("ไม่ได้ระบุ"):copy(villa.guestCapacity+" คน",villa.guestCapacity+" guests")}</dd></div>
-     <div><dt>{uiText("แพ็กเกจ")}</dt><dd>{uiText(villa.package)}</dd></div>
-    </dl>
-    <div className="pending-review-reason"><strong>{copy("รายการที่ต้องตรวจ","What needs review")}</strong><p>{uiText(summary||"รอตรวจเอกสารกรรมสิทธิ์และข้อมูล Villa")}</p><small>{uiText("ส่งตรวจ: ")}{request?.submittedAt?new Date(request.submittedAt).toLocaleString(localeTag(),{timeZone:"Asia/Bangkok"}):uiText("ไม่มีประวัติเวลาส่งตรวจเดิม")}{request?.submittedBy?uiText(` · ผู้ส่ง: ${request.submittedBy}`):""}</small></div>
-    <div className="button-row"><button type="button" className="outline-button" onClick={()=>go("admin-villa-page",villa.id)}>{uiText("จัดการหน้ารายละเอียด")}</button>{!request?.startedAt&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void onReview(villa,"begin","",level)}>{copy("เริ่มตรวจคำขอที่พัก","Start property review")}</button>}</div>
    </div>
+    {!request?.startedAt&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void onReview(villa,"begin","",level)}>{copy("เริ่มตรวจคำขอที่พัก","Start property review")}</button>}
   </header>
   {tab!=="decision"&&feedbackNotice}
   <div className="pending-review-tabs" role="tablist" aria-label={copy("ส่วนตรวจสอบที่พัก","Property review sections")}>
    {tabs.map(([id,label],index)=><button key={id} id={prefix+"-tab-"+id} type="button" role="tab" aria-selected={tab===id} aria-controls={prefix+"-panel-"+id} tabIndex={tab===id?0:-1} disabled={busy} onClick={()=>setTab(id)} onKeyDown={event=>{const next=event.key==="ArrowRight"?(index+1)%tabs.length:event.key==="ArrowLeft"?(index+tabs.length-1)%tabs.length:event.key==="Home"?0:event.key==="End"?tabs.length-1:-1;if(next<0)return;event.preventDefault();setTab(tabs[next][0]);document.getElementById(prefix+"-tab-"+tabs[next][0])?.focus();}}>{label}</button>)}
   </div>
+  <section className="pending-review-panel" role="tabpanel" id={prefix+"-panel-documents"} aria-labelledby={prefix+"-tab-documents"} hidden={tab!=="documents"} tabIndex={0}>
+   <OwnershipDocuments villaId={villa.id} admin originalDocument={villa.document} selectedDocumentId={documentId} onSelectDocument={onDocumentSelect} onBusyChange={onDocumentBusy} onReviewReadiness={setDocumentReady} onPropertyDecision={()=>setTab("decision")}/>
+   {villa.packageId==="basic"&&<p>{copy("แพ็กเกจ Basic ตรวจเอกสารเบื้องต้น ไม่ต้องส่งภาพใบหน้าหรือทะเบียนบ้านเพื่อยืนยันเจ้าของบ้าน","Basic reviews use the initial documents. Face and house registration evidence are not required for owner identity verification on this plan.")}</p>}
+  </section>
   <section className="pending-review-panel" role="tabpanel" id={prefix+"-panel-overview"} aria-labelledby={prefix+"-tab-overview"} hidden={tab!=="overview"} tabIndex={0}>
+   <div className="pending-review-overview">
+    <div className="pending-review-overview-info">
+     <dl className="pending-review-facts">
+      <div><dt>{uiText("จังหวัด")}</dt><dd>{uiText(villa.province)}</dd></div>
+      <div><dt>{uiText("จำนวนผู้เข้าพักสูงสุด")}</dt><dd>{villa.guestCapacity==null?uiText("ไม่ได้ระบุ"):copy(villa.guestCapacity+" คน",villa.guestCapacity+" guests")}</dd></div>
+      <div><dt>{uiText("แพ็กเกจ")}</dt><dd>{uiText(villa.package)}</dd></div>
+     </dl>
+     <div className="pending-review-reason"><strong>{copy("รายการที่ต้องตรวจ","What needs review")}</strong><p>{uiText(summary||"รอตรวจเอกสารกรรมสิทธิ์และข้อมูล Villa")}</p><small>{uiText("ส่งตรวจ: ")}{request?.submittedAt?new Date(request.submittedAt).toLocaleString(localeTag(),{timeZone:"Asia/Bangkok"}):uiText("ไม่มีประวัติเวลาส่งตรวจเดิม")}{request?.submittedBy?uiText(` · ผู้ส่ง: ${request.submittedBy}`):""}</small></div>
+     <button type="button" className="outline-button" disabled={busy} onClick={()=>go("admin-villa-page",villa.id)}>{uiText("จัดการหน้ารายละเอียด")}</button>
+    </div>
+    {tab==="overview"&&<figure className="pending-review-cover">
+     <figcaption>{copy("รูปหน้าปก","Cover photo")}</figcaption>
+     <div className="pending-review-cover-frame">
+      {hasCover?<DemoPhoto key={villa.photoUrl+coverAttempt} src={villa.photoUrl} demo={villa.demoImage} alt={copy("รูปหน้าปก ","Cover photo: ")+villa.name} onError={()=>setFailedCover(villa.photoUrl)}/>:<p className="pending-review-no-cover">{copy("ยังไม่ได้แนบรูปหน้าปก","No cover photo attached")}</p>}
+     </div>
+     {hasCover&&<a className="pending-review-cover-link" href={villa.photoUrl} target="_blank" rel="noopener noreferrer">{copy("เปิดรูปปกขนาดเต็ม ↗","Open full-size cover ↗")}</a>}
+     {hasCover&&coverFailed&&<div role="status" className="pending-review-cover-error"><p>{copy("โหลดรูปหน้าปกไม่สำเร็จ","Unable to load the cover photo")}</p><button type="button" className="outline-button" disabled={busy} onClick={()=>{setFailedCover(null);setCoverAttempt(value=>value+1)}}>{copy("โหลดรูปอีกครั้ง","Retry image")}</button></div>}
+    </figure>}
+   </div>
    {!!changes.length&&<div className="pending-change-table" role="region" aria-label={uiText("ตารางข้อมูลที่เปลี่ยน เลื่อนแนวนอนได้")} tabIndex={0}><table><caption>{uiText("ข้อมูลที่เปลี่ยนเพื่อให้ Admin ตรวจสอบ")}</caption><thead><tr><th>{uiText("รายการ")}</th><th>{uiText("ก่อนแก้ไข")}</th><th>{uiText("ข้อมูลที่ส่งใหม่")}</th></tr></thead><tbody>{changes.map(change=><tr key={change.field}><th>{uiText(change.label)}</th><td>{change.before||uiText("ไม่ได้ระบุ")}</td><td>{change.after||uiText("ไม่ได้ระบุ")}</td></tr>)}</tbody></table></div>}
    <h3>{canSeePayments?copy("ผู้ประกอบการและข้อมูลรับเงิน","Operator and payment account"):copy("ข้อมูลผู้ประกอบการ","Operator details")}</h3>
    <dl className="pending-villa-fields">{fields.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||uiText("ไม่ได้ระบุ")}</dd></div>)}</dl>
    {villa.propertyDescription&&<div><h3>{copy("รายละเอียดที่พัก","Property description")}</h3><p className="cms-prose">{villa.propertyDescription}</p></div>}
    {canSeePayments&&<details className="pending-review-package"><summary>{copy("แพ็กเกจและสิทธิ์ของที่พัก","Package and property entitlements")}</summary><VillaEntitlements villa={villa} plan={plan} error={packageError} go={go}/></details>}
-  </section>
-  <section className="pending-review-panel" role="tabpanel" id={prefix+"-panel-documents"} aria-labelledby={prefix+"-tab-documents"} hidden={tab!=="documents"} tabIndex={0}>
-   <OwnershipDocuments villaId={villa.id} admin originalDocument={villa.document} selectedDocumentId={documentId} onSelectDocument={onDocumentSelect} onBusyChange={onDocumentBusy} onReviewReadiness={setDocumentReady} onPropertyDecision={()=>setTab("decision")}/>
-   {villa.packageId==="basic"&&<p>{copy("แพ็กเกจ Basic ตรวจเอกสารเบื้องต้น ไม่ต้องส่งภาพใบหน้าหรือทะเบียนบ้านเพื่อยืนยันเจ้าของบ้าน","Basic reviews use the initial documents. Face and house registration evidence are not required for owner identity verification on this plan.")}</p>}
   </section>
   <section className="pending-review-panel" role="tabpanel" id={prefix+"-panel-media"} aria-labelledby={prefix+"-tab-media"} hidden={tab!=="media"} tabIndex={0}><AdminVillaMedia villaId={villa.id} defaultOpen onChanged={onMediaChanged}/></section>
   <section className="pending-review-panel" role="tabpanel" id={prefix+"-panel-decision"} aria-labelledby={prefix+"-tab-decision"} hidden={tab!=="decision"} tabIndex={0}>

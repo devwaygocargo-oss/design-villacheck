@@ -5,7 +5,8 @@ import {trackQrScan} from "./qrScanTracking";
 import dynamic from "next/dynamic";
 import {decodeQrImage} from "./decodeQrImage";
 import LocaleValidation from "./LocaleValidation";
-import {BusinessReadinessProvider} from "./BusinessReadiness";
+import {BusinessReadinessProvider, useReleaseConfiguration} from "./BusinessReadiness";
+import RouteFeedback, {routeFeedbackVariant} from "./RouteFeedback";
 import {uiText,getLocale} from "./uiLanguage";
 import {propertyCount} from "./propertyFacts";
 import {propertyName} from "./propertyNames";
@@ -33,7 +34,7 @@ import { useEffect, useRef, useState } from "react";
 import type { BrowserQRCodeReader, IScannerControls } from "@zxing/browser";
 import { PortalShell, LoginPage, OwnerPackageAuth, OwnerRegistration, PublicInfoPage, PublicReportPage, PublicReportSuccess, type Page, type UserReport, UserPages } from "./prototype";
 
-const routeLoading = () => <p className="container" role="status">{uiText("กำลังโหลด…")}</p>;
+const routeLoading = () => <RouteFeedback variant={typeof window === "undefined" ? "private" : routeFeedbackVariant(window.location.pathname,window.location.hash)}/>;
 const AdminAccess = dynamic(() => import("./AdminAccess"), { loading: routeLoading });
 const AdminAccounts = dynamic(() => import("./AdminAccounts"), { loading: routeLoading });
 const AdminApprovedVillas = dynamic(() => import("./AdminApprovedVillas"), { loading: routeLoading });
@@ -142,7 +143,7 @@ function Directory({ preview = false }: { preview?: boolean }) {
   const [directoryLoading,setDirectoryLoading]=useState(true);
   const [directoryRefresh,setDirectoryRefresh]=useState(0);
   useEffect(()=>onPublicVillaRefresh(()=>setDirectoryRefresh(n=>n+1)),[]);
-  useEffect(()=>{let active=true;setDirectoryLoading(true);setDirectoryError(false);void api<{villas:PublicDirectoryVilla[]}>("/public/villas").then(data=>{if(active)setLiveVillas(data.villas.map(v=>({...v,createdAt:v.updated || v.createdAt,updated:v.updated ? new Date(v.updated).toLocaleDateString(localeTag(),{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Bangkok"}) : "ยังไม่มีข้อมูลวันที่ตรวจ",status:({ACTIVE:"ตรวจสอบข้อมูลแล้ว",EXPIRED:"หมดอายุ",SUSPENDED:"ถูกระงับ",INACTIVE:"ปิดใช้งาน",PENDING:"รอตรวจสอบ"} as Record<string,string>)[v.qrStatus] || v.qrStatus})));}).catch(()=>{if(active)setDirectoryError(true);}).finally(()=>{if(active)setDirectoryLoading(false)});return()=>{active=false;};},[directoryRefresh]);
+  useEffect(()=>{let active=true;const request=new AbortController();const timeout=window.setTimeout(()=>request.abort(),15000);setDirectoryLoading(true);setDirectoryError(false);void api<{villas:PublicDirectoryVilla[]}>("/public/villas",undefined,{signal:request.signal}).then(data=>{if(active)setLiveVillas(data.villas.map(v=>({...v,createdAt:v.updated || v.createdAt,updated:v.updated ? new Date(v.updated).toLocaleDateString(localeTag(),{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Bangkok"}) : "ยังไม่มีข้อมูลวันที่ตรวจ",status:({ACTIVE:"ตรวจสอบข้อมูลแล้ว",EXPIRED:"หมดอายุ",SUSPENDED:"ถูกระงับ",INACTIVE:"ปิดใช้งาน",PENDING:"รอตรวจสอบ"} as Record<string,string>)[v.qrStatus] || v.qrStatus})));}).catch(()=>{if(active)setDirectoryError(true);}).finally(()=>{window.clearTimeout(timeout);if(active)setDirectoryLoading(false)});return()=>{active=false;window.clearTimeout(timeout);request.abort();};},[directoryRefresh]);
   const presentation=usePresentation();
   const provinces=publishedProvinces(liveVillas,presentation.provinces);
   const filtered = [...liveVillas]
@@ -161,8 +162,8 @@ function Directory({ preview = false }: { preview?: boolean }) {
       <button className="primary-button" type="submit"><Icon name="search" size={18} />{uiText("ค้นหา")}</button>
     </form>
     <section className="container directory-results">
-      <div className="results-head"><div><h2 ref={resultsHeading} tabIndex={-1}>{getLocale()==="en"?"Property search results":"ผลการค้นหาที่พัก"}</h2><p>{uiText("แสดง ")}{filtered.length}{uiText(" รายการ")}</p></div><select aria-label={uiText("เรียงลำดับ")} value={sort} onChange={e=>changeFilters({sort:e.target.value})}><option value="ล่าสุด">{uiText("อัปเดตล่าสุด")}</option><option value={"A–Z"}>A–Z</option></select></div>
-      {directoryLoading ? <div className="villa-grid directory-grid" role="status" aria-label={en?"Loading properties":"กำลังโหลดที่พัก"}>{[0,1,2].map(i=><div className="vc-v2-directory-skeleton" key={i} aria-hidden="true"/>)}</div> : directoryError ? <div className="empty-results"><p role="alert">{uiText("โหลดข้อมูลที่พักไม่สำเร็จ")}</p><button className="outline-button" onClick={()=>setDirectoryRefresh(n=>n+1)}>{uiText("ลองอีกครั้ง")}</button></div> : filtered.length ? <div className="villa-grid directory-grid">{filtered.map(v => <div key={v.qr}><VillaCard villa={v} href={publicVillaHref(v.qr,v.nameEn||v.name,searchHref)} preview={preview} /></div>)}</div> : <div className="empty-results vc-v2-directory-empty"><strong>{en?"No matching property in the registry":"ไม่พบที่พักที่ตรงกับการค้นหา"}</strong><ul><li>{en?"Try the name in Thai or English, or clear the filters.":"ลองชื่อภาษาไทยหรืออังกฤษ หรือล้างตัวกรอง"}</li><li>{en?"Ask for the property's VillaCheck QR and scan it.":"ขอ QR ของที่พักแล้วลองสแกน"}</li><li>{en?"Confirm the official booking contact before paying.":"ยืนยันช่องทางจองทางการก่อนโอนมัดจำ"}</li></ul><div className="vc-v2-directory-empty-actions"><button className="outline-button" onClick={()=>changeFilters(readPropertySearch())}>{uiText("ล้างตัวกรอง")}</button><a href="/#page=scan">{en?"Scan QR":"สแกน QR"}</a><a href="/#page=owner-guide">{en?"Register a property":"แนะนำที่พักให้ลงทะเบียน"}</a></div></div>}
+      <div className="results-head"><div><h2 ref={resultsHeading} tabIndex={-1}>{getLocale()==="en"?"Property search results":"ผลการค้นหาที่พัก"}</h2>{!directoryLoading&&!directoryError&&<p>{uiText("แสดง ")}{filtered.length}{uiText(" รายการ")}</p>}</div><select aria-label={uiText("เรียงลำดับ")} value={sort} onChange={e=>changeFilters({sort:e.target.value})}><option value="ล่าสุด">{uiText("อัปเดตล่าสุด")}</option><option value={"A–Z"}>A–Z</option></select></div>
+      {directoryLoading ? <div className="villa-grid directory-grid vc-delay-grid vc-data-wait" role="status" aria-label={en?"Loading properties":"กำลังโหลดที่พัก"}>{[0,1,2].map(i=><div className="vc-v2-directory-skeleton" key={i} aria-hidden="true"/>)}</div> : directoryError ? <div className="empty-results"><p role="alert">{en?"Could not load the property list":"โหลดรายชื่อที่พักไม่สำเร็จ"}</p><button className="outline-button" onClick={()=>setDirectoryRefresh(n=>n+1)}>{uiText("ลองอีกครั้ง")}</button></div> : filtered.length ? <div className="villa-grid directory-grid">{filtered.map(v => <div key={v.qr}><VillaCard villa={v} href={publicVillaHref(v.qr,v.nameEn||v.name,searchHref)} preview={preview} /></div>)}</div> : <div className="empty-results vc-v2-directory-empty"><strong>{en?"No matching property in the registry":"ไม่พบที่พักที่ตรงกับการค้นหา"}</strong><ul><li>{en?"Try the name in Thai or English, or clear the filters.":"ลองชื่อภาษาไทยหรืออังกฤษ หรือล้างตัวกรอง"}</li><li>{en?"Ask for the property's VillaCheck QR and scan it.":"ขอ QR ของที่พักแล้วลองสแกน"}</li><li>{en?"Confirm the official booking contact before paying.":"ยืนยันช่องทางจองทางการก่อนโอนมัดจำ"}</li></ul><div className="vc-v2-directory-empty-actions"><button className="outline-button" onClick={()=>changeFilters(readPropertySearch())}>{uiText("ล้างตัวกรอง")}</button><a href="/#page=scan">{en?"Scan QR":"สแกน QR"}</a><a href="/#page=owner-guide">{en?"Register a property":"แนะนำที่พักให้ลงทะเบียน"}</a></div></div>}
     </section>
   </main>;
 }
@@ -384,9 +385,8 @@ function AppContent() {
   const [qrReference, setQrReference] = useState("");
   const [account, setAccount] = useState<Account | null>(null);
   const [accountLoaded,setAccountLoaded]=useState(false);
-  const [unified,setUnified]=useState(false);
-  const [internalAdminSetup,setInternalAdminSetup]=useState(process.env.NEXT_PUBLIC_ADMIN_ONLY==='true'),[releaseConfigLoaded,setReleaseConfigLoaded]=useState(false),[publicUserAccess,setPublicUserAccess]=useState(false);
-  useEffect(()=>{let active=true;void api<{unifiedAuthEnabled?:boolean;internalAdminSetup?:boolean;publicUserAccessEnabled?:boolean}>("/config").then(c=>{if(active){setUnified(c.unifiedAuthEnabled===true);setInternalAdminSetup(c.internalAdminSetup===true);setPublicUserAccess(c.publicUserAccessEnabled===true);setReleaseConfigLoaded(true);}}).catch(()=>{});return()=>{active=false;};},[]);
+  const {config,failed:configFailed,retry:retryConfig}=useReleaseConfiguration();
+  const unified=config?.unifiedAuthEnabled===true,internalAdminSetup=config?.internalAdminSetup===true,publicUserAccess=config?.publicUserAccessEnabled===true;
   useEffect(() => {
     let active = true;
     let request = 0;
@@ -464,7 +464,7 @@ function AppContent() {
     page==="admin-villa-page" ? <AdminVillaPage key={selectedItem} id={selectedItem} go={go}/> :
     page === "admin-archived-villas" ? <AdminArchivedVillas go={go}/> :
     ["admin-approved-villas","admin-subscriptions"].includes(page) ? <AdminApprovedVillas go={go}/> :
-    ["admin-pending-villas","admin-owner-verification"].includes(page) ? <AdminPendingVillas go={go}/> :
+    ["admin-pending-villas","admin-owner-verification"].includes(page) ? <AdminPendingVillas go={go} ownerVerification={page==="admin-owner-verification"}/> :
     page === "admin-cms" ? <AdminCms go={go} renderPreview={(target,reference)=><><Header page={target} go={()=>{}} account={null} preview/>{target==="directory"?<Directory preview/>:target==="scan"?<ScanQr go={()=>{}} onVerified={()=>{}} preview/>:target==="login"?<LoginPage go={()=>{}}/>:target==="owner-auth"?<LoginPage go={()=>{}} accountType="merchant"/>:target==="user-registration"?<UserRegistration go={()=>{}} reference=""/>:target==="owner-registration"?<OwnerRegistration go={()=>{}}/>:target==="verify"?(reference?<MerchantVerification go={()=>{}} reference={reference} preview/>:<p>กรอก QR ของที่พัก แล้วกดแสดงที่พัก</p>):target==="villa-report"?<PublicReportPage onSubmit={async()=>{}}/>:<PublicInfoPage page={target} go={()=>{}}/>}<Footer go={()=>{}} account={null}/></>} renderHome={<><Header page="home" go={()=>{}} account={null} preview/><Home go={()=>{}} onSearch={()=>{}}/><FooterAd/><Footer go={()=>{}} account={null} home/></>}/> :
     ["admin-packages","admin-leads","admin-settings","admin-advertising","admin-reviews"].includes(page) ? <AdminBusiness page={page} go={go} /> :
     ["admin-users","admin-owners"].includes(page) ? <AdminAccounts role={page === "admin-users" ? "user" : "merchant"} go={go}/> :
@@ -482,14 +482,26 @@ function AppContent() {
     isOwnerPage ? <Backoffice page={page} go={go} initialItem={selectedItem} /> :
     isAdminPage ? <Backoffice page={page} go={go} initialItem={selectedItem} /> :
     <UserPages page={page} go={go} reports={[]} selectedReference={selectedItem} />;
-  const cmsRole=isOwnerPage?"Merchant":isUserPage&&page!=="user-registration"?"User":null;
+  const guardedEditor=page==="owner-villa-edit"||page==="owner-add-villa";
+  const cmsRole=isOwnerPage&&!guardedEditor?"Merchant":isUserPage&&page!=="user-registration"?"User":null;
   const cmsContent=cmsRole?<PortalShell role={cmsRole} page={page} go={go}>{content}</PortalShell>:content;
   const showPublicHeader = page!=="business-owner-workspace" && !isAdminPage && !isOwnerPage && (!isUserPage || page === "user-registration");
   const showPublicFooter = ["home", "directory", "detail", "pricing", "scan", "verify", "villa-report", "villa-report-success"].includes(page) || isPublicInfoPage;
-  if(!releaseConfigLoaded)return <main role="status">VillaCheck — กำลังตรวจสอบการเข้าถึง / Checking access…</main>;
+  const staffEditor=page==="admin-cms"||page==="admin-packages"||page==="admin-advertising";
+  const publicHeader=showPublicHeader?<Header page={page} go={go} account={account} unified={unified}/>:null;
+  if(!config){
+    const variant=routeFeedbackVariant(window.location.pathname,window.location.hash);
+    if(variant==="private")return configFailed?<RouteFeedback initial variant="private" state="error" onRetry={retryConfig}/>:<RouteFeedback initial variant="private"/>;
+    const en=getLocale()==="en";
+    const place=page==="directory"?(en?"Loading the property list…":"กำลังโหลดรายชื่อที่พัก…"):page==="verify"||page==="detail"?(en?"Loading property details…":"กำลังเปิดข้อมูลที่พัก…"):(en?"Opening VillaCheck…":"กำลังเปิด VillaCheck…");
+    const issue=page==="directory"?(en?"Could not load the property list":"โหลดรายชื่อที่พักไม่สำเร็จ"):(en?"Could not open this page":"เปิดหน้านี้ไม่สำเร็จ");
+    return <div className="app app-public-header">{publicHeader}<main className="vc-boot-public" data-loading={!configFailed||undefined} data-villacheck-loading>
+      {configFailed?<RouteFeedback variant="public" state="error" title={issue} onRetry={retryConfig}/>:<RouteFeedback variant="public" title={place}/>}
+    </main></div>;
+  }
   const restrictedPublicForm=internalAdminSetup&&!(publicUserAccess&&page==="user-registration")&&["owner-registration","user-registration","contact","villa-report"].includes(page);
   const visibleContent=restrictedPublicForm?<><div className="container" role="status"><p>{uiText("ส่วนนี้ยังไม่เปิดให้ใช้งาน")}</p></div><fieldset disabled style={{border:0,margin:0,padding:0,minWidth:0}}>{cmsContent}</fieldset></>:cmsContent;
-  return <div className={`app${showPublicHeader?" app-public-header":""}`} style={{"--cms-accent":site.accent} as React.CSSProperties}><LocaleValidation/>{showPublicHeader && <Header page={page} go={go} account={account} unified={unified} />}{!isAdminPage&&!isOwnerPage&&!isUserPage&&<DemoNotice/>}{isAdminPage&&page!=="admin-login"?<AdminAccess go={go}>{content}</AdminAccess>:visibleContent}{page==="home"&&<FooterAd/>}{showPublicFooter && <Footer go={go} account={account} unified={unified} home={page==="home"} />}</div>;
+  return <div className={`app${showPublicHeader?" app-public-header":""}`} style={{"--cms-accent":site.accent} as React.CSSProperties}><LocaleValidation/>{publicHeader}{!isAdminPage&&!isOwnerPage&&!isUserPage&&<DemoNotice/>}{isAdminPage&&page!=="admin-login"?<AdminAccess page={page} go={go}>{staffEditor?content:<PortalShell role="Admin" page={page} go={go}>{content}</PortalShell>}</AdminAccess>:visibleContent}{page==="home"&&<FooterAd/>}{showPublicFooter && <Footer go={go} account={account} unified={unified} home={page==="home"} />}</div>;
 }
 
 export default function App() { return <BusinessReadinessProvider><CmsProvider><AppContent/></CmsProvider></BusinessReadinessProvider>; }

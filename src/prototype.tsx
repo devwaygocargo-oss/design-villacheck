@@ -1,14 +1,12 @@
-import WorkspaceNavigation from "./WorkspaceNavigation";
+import PortalShell from "./PortalShell";
+export { PortalShell };
 import PublicMerchantRegistration from "./PublicMerchantRegistration";
-import {useLocale,t as translateSystem} from "./locale";
-import {BusinessReadinessNotice} from "./BusinessReadiness";
+import {t as translateSystem} from "./locale";
 import {uiText} from "./uiLanguage";
-import LanguageSwitcher,{usePublicLanguage} from "./publicLanguage";
-import {translateMenu} from "./menuLanguage";
+import {usePublicLanguage} from "./publicLanguage";
 import {thaiUi} from "./thaiUi"
 import PasswordRecovery from "./PasswordRecovery"
 import HomeLogoLink from "./HomeLogoLink";
-import AdminApprovalNotice from "./AdminApprovalNotice";
 import { CmsPublicPage,useCopy } from "./cms";
 import OtpLogin from "./OtpLogin";
 import {oauthErrors} from "./authMessages";
@@ -18,7 +16,7 @@ import PublicMedia from "./PublicMedia";
 import { packageIntentKey } from "./packagePlans";
 import { SocialLogin } from "./UserAccounts";
 import { api, authenticate, currentAccount, logout, ApiError } from "./api";
-import { createContext, useContext, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 export type Page = "admin-audit-log" | "user-membership" | "owner-membership" | "admin-membership" | "business-owner-workspace" | "not-found"
   | "admin-archived-villas" | "admin-villa-page" | "admin-receiving-bank" | "admin-approved-villas" | "admin-verify" | "admin-pending-villas" | "admin-login" | "admin-cms" | "cms-page" | "user-registration" | "admin-users"
@@ -221,61 +219,6 @@ function FlowPage({ kicker, title, subtitle, onBack, onHome, children }: { kicke
     <button className="text-button" onClick={onBack}>{uiText("← ย้อนกลับ")}</button>
     <span className="kicker">{uiText(kicker)}</span><h1>{uiText(title)}</h1><p>{uiText(subtitle)}</p>{children}
   </div></main>;
-}
-
-const ownerNav: [string, Page][] = [
-  ["ภาพรวม", "owner-dashboard"], ["ที่พักของฉัน", "owner-villas"], ["เพิ่มที่พัก", "owner-add-villa"],
-  ["แพ็กเกจและสิทธิ์", "owner-membership"], ["สิทธิ์แพ็กเกจเดิม", "owner-package"], ["จัดการเอกสาร", "owner-pending"], ["ข้อมูลบัญชี", "owner-profile"],
-];
-const adminNav: [string, Page][] = [
-  ["ประวัติการอนุมัติ", "admin-audit-log"],
-  ["สมาชิกและ Trial", "admin-membership"], ["CMS เว็บไซต์", "admin-cms"], ["Dashboard", "admin-dashboard"], ["Villa รออนุมัติ", "admin-pending-villas"], ["Villa ที่อนุมัติแล้ว", "admin-approved-villas"], ["ที่พัก Archived", "admin-archived-villas"], ["Users", "admin-users"], ["Merchants", "admin-owners"],
-  ["ประวัติตรวจสอบ", "admin-checks"], ["รายงานปัญหา", "admin-reports"], ["Tickets / คำร้องช่วยเหลือ", "admin-tickets"], ["ทะเบียน QR", "admin-qr"], ["แพ็กเกจ / โปรโมชั่น", "admin-packages"], ["รีวิวลูกค้า", "admin-reviews"], ["ตรวจการชำระเงิน", "admin-payments"], ["บัญชีรับเงิน", "admin-receiving-bank"], ["Leads", "admin-leads"], ["Settings", "admin-settings"],
-];
-const userNav: [string, Page][] = [
-  ["แพ็กเกจสมาชิก", "user-membership"], ["ภาพรวม", "user-dashboard"], ["ประวัติตรวจสอบ", "user-checks"], ["รายงานของฉัน", "user-reports"], ["ข้อมูลบัญชี", "user-profile"],
-  ["ตรวจข้อมูลก่อนโอน", "user-precheck"],
-];
-
-const inheritedPortalRole=createContext<string|null>(null);
-export function PortalShell(props:Parameters<typeof PortalShellLayout>[0]){const inherited=useContext(inheritedPortalRole);return inherited===props.role?<>{props.children}</>:<PortalShellLayout {...props}/>;}
-function PortalShellLayout({ role, page, go, children, phase1: explicitPhase1 }: { phase1?:boolean; role: "Merchant" | "Admin" | "User" | "Business Owner"; page: Page; go: Go; children: React.ReactNode }) {
-  const {locale,t:dashboardText}=useLocale();
-  const [detectedPhase1,setDetectedPhase1]=useState<boolean|null>(null);
-  useEffect(()=>{if(explicitPhase1!==undefined)return;let active=true;void api<{releaseMode?:string}>("/config").then(c=>{if(active)setDetectedPhase1(["PRELAUNCH","PHASE1","PHASE1_PUBLIC","STAGING_INTERACTIVE","MEMBER_PREVIEW"].includes(c.releaseMode||""))}).catch(()=>{if(active)setDetectedPhase1(true)});return()=>{active=false}},[explicitPhase1]);
-  const phase1=explicitPhase1??(detectedPhase1!==false);
-  const [permissionNames,setPermissionNames]=useState<string[]>([]);
-  const allNav = role === "Business Owner" ? [["ภาพรวม Business Owner", "business-owner-workspace"]] as [string,Page][] : role === "Merchant" ? ownerNav : role === "Admin" ? adminNav : userNav;
-  const nav = role === "Business Owner" ? allNav : role === "Admin" ? adminNav.filter(([,target])=>!["admin-payments","admin-subscriptions","admin-packages"].includes(target)||permissionNames.includes("payments.review")).filter(([,target])=>target!=="admin-receiving-bank"||permissionNames.includes("bank.manage")).filter(([,target])=>target!=="admin-settings"||permissionNames.includes("system.configure")) : role === "User" ? userNav : phase1 ? allNav.filter(([label,target])=>role==="Merchant"?["owner-dashboard","owner-villas","owner-add-villa","owner-package","owner-membership","owner-pending","owner-profile"].includes(target)&&label!=="การชำระเงิน":false) : allNav;
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
-  const [signedIn,setSignedIn]=useState(false);
-  useEffect(()=>{let active=true,version=0;const refresh=()=>{const request=++version;void currentAccount().then(account=>{if(active&&request===version){setSignedIn(true);setPermissionNames(account.businessPermissions||[]);}}).catch(error=>{if(active&&request===version&&error instanceof ApiError&&error.status===401)setSignedIn(false)});};refresh();window.addEventListener("auth-session-changed",refresh);window.addEventListener("focus",refresh);return()=>{active=false;window.removeEventListener("auth-session-changed",refresh);window.removeEventListener("focus",refresh)}},[page,role]);
-  const signOut = async () => {
-    const leave = () => role === "Admin" ? window.location.replace("/admin/login") : navigate("login");
-    try { await logout(); leave(); }
-    catch (error) { if (error instanceof ApiError && error.status === 401) leave(); else setLogoutError(error instanceof Error ? error.message : dashboardText("ออกจากระบบไม่สำเร็จ")); }
-  };
-  const navigate = (target: Page) => { setMenuOpen(false); go(target); };
-  useEffect(() => { setMenuOpen(false); }, [page]);
-  useEffect(() => {
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, []);
-  return <inheritedPortalRole.Provider value={role}><main className={`portal-page${role === "User" ? " portal-user" : role === "Merchant" ? " portal-merchant" : " portal-admin"}`}>
-    <aside className={`portal-side ${menuOpen ? "portal-menu-open" : ""}`}>
-      <div className="portal-mobile-bar">
-        <HomeLogoLink className="portal-brand" onNavigate={() => navigate("home")}/>
-        <button className="portal-menu-toggle" aria-expanded={menuOpen} aria-controls="portal-menu" onClick={() => setMenuOpen(value => !value)}>{menuOpen ? dashboardText(translateSystem("ปิดเมนู"))+" ✕" : dashboardText(translateSystem("เมนู"))+" ☰"}</button>
-      </div>
-      <small>{dashboardText(role === "Business Owner" ? "Business Owner" : role === "Merchant" ? translateSystem("พื้นที่ผู้ประกอบการ") : role==="Admin"?translateSystem("พื้นที่ผู้ดูแลระบบ"):translateSystem("พื้นที่ผู้ใช้งาน"))}</small><div className="portal-locale"><LanguageSwitcher/></div>
-      <nav id="portal-menu" aria-label={`${dashboardText(translateSystem("เมนู"))} ${role === "Merchant" ? "Merchant" : role}`}>{nav.map(([label, target]) => <button key={`${target}:${label}`} aria-current={page === target ? "page" : undefined} className={page === target ? "active" : ""} onClick={() => navigate(target)}>{dashboardText(translateMenu(label,locale))}</button>)}</nav>
-      <WorkspaceNavigation/>
-      {signedIn&&<button className="portal-logout" onClick={() => void signOut()}>{dashboardText(translateSystem("ออกจากระบบ"))}</button>}{logoutError && <p role="alert">{logoutError}</p>}
-    </aside>
-    <section className="portal-content"><BusinessReadinessNotice/>{!phase1&&role==="Admin"&&<AdminApprovalNotice go={go}/>}{children}</section>
-  </main></inheritedPortalRole.Provider>;
 }
 
 function PortalHead({ title, subtitle, action }: { title: string; subtitle: string; action?: React.ReactNode }) {

@@ -44,7 +44,7 @@ function readLocation() {
     } catch { /* Invalid percent encoding cannot select a property. */ }
     return {page:"not-found",item:""};
   }
-  const requested = params.get("page") || (window.location.pathname === "/dashboard" ? "user-dashboard" : window.location.pathname === "/merchant" ? "owner-dashboard" : window.location.pathname === "/owner" ? "business-owner-workspace" : "") || (window.location.pathname === "/admin/login" ? "admin-login" : window.location.pathname === "/admin" ? "admin-cms" : window.location.pathname === "/login" ? "login" : "home");
+  const requested = params.get("page") || (window.location.pathname === "/dashboard" ? "user-dashboard" : window.location.pathname === "/merchant" ? "owner-dashboard" : window.location.pathname === "/owner" ? "business-owner-workspace" : "") || (window.location.pathname === "/admin/login" ? "admin-login" : window.location.pathname === "/admin" ? "admin-dashboard" : window.location.pathname === "/login" ? "login" : "home");
   const page = requested === "admin-review" ? "admin-pending-villas" : requested;
   return { page: pages.has(page) ? page : "not-found", item: params.get("item") || "" };
 }

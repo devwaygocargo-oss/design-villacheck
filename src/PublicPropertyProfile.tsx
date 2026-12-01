@@ -1,4 +1,7 @@
 import type {PublicVillaFacts} from "../server/public-villa-facts";
+import type {BookingContact} from "../server/booking-contact";
+import RouteFeedback from "./RouteFeedback";
+import Icon from "./Icon";
 import {useEffect, useId, useRef, useState} from "react";
 import {provinceName} from "../server/thai-provinces.mjs";
 import type {Page} from "./prototype";
@@ -10,13 +13,14 @@ import {propertyName} from "./propertyNames";
 import {useUiLanguage} from "./uiLanguage";
 
 export type VerificationVilla = Pick<PublicVillaFacts,"province"> & Partial<Omit<PublicVillaFacts,"province">> & {
-  name: string; nameEn?: string; villaId?: string; merchantName:string;
+  name: string; nameEn?: string; villaId?: string; merchantName?:string;
   photoUrl:string; demoImage?:boolean; propertyDetails?:Details|null;
   trustSummary?:TrustSummary; valid:boolean; locked:boolean; qrStatus:string; viewerRole?:string;
   verificationLevel:string; premiumBanner:boolean; basicVerificationNotice?:string|null; trialUnlimited?:boolean;
   ownerVerificationRequired?:boolean; ownerVerification?:{status:string;reviewedAt:string;method:string}|null;
   reviewedAt?:string|null; expires:string; photoUploadedAt?:string|null; photoTakenAt?:string|null; photoReviewedAt?:string|null;
   maskedPhone?:string|null; maskedBankAccount?:string|null;
+  bookingContact?:BookingContact;
   bankName?:string; accountName?:string; accountNumber?:string; phone?:string;
 };
 
@@ -47,6 +51,7 @@ export default function PublicPropertyProfile({villa,loading,error,reference,go,
   const [shareMessage,setShareMessage]=useState("");
   const [sheetOpen,setSheetOpen]=useState(false);
   const sheet=useRef<HTMLDialogElement>(null),sheetButton=useRef<HTMLButtonElement>(null),sheetId=useId();
+  const contactHeading=useRef<HTMLHeadingElement>(null);
   const ready=Boolean(villa?.name && villa.valid && !loading && !error);
   useEffect(()=>{setShareMessage("");setSheetOpen(false);},[reference,ready]);
   useEffect(()=>{
@@ -102,6 +107,7 @@ export default function PublicPropertyProfile({villa,loading,error,reference,go,
   const official=ready&&!preview&&qrEntry&&summary?.qr?.status==="VERIFIED";
   const hasBankEvidence=bank==="VERIFIED"||bank==="REGISTERED"||bank==="PENDING"||Boolean(villa?.maskedBankAccount);
   const hidden=text("ปกปิด","Hidden"),unavailable=text("ไม่มีข้อมูลเปิดเผย","No public information");
+  const contact=ready ? villa?.bookingContact : undefined;
   const proof=()=> <div className="vc-proof-frame" data-coverage={verified===3?"full":verified?"partial":"none"}>
     {summary?<PropertyTrust summary={summary}/>:<section className="vc-no-summary"><h2>{text("ผลตรวจก่อนโอน","Verification before payment")}</h2><p>{total}</p></section>}
     {ready&&<button type="button" className="primary-button vc-profile-compare" onClick={compare}><ProfileIcon name="card"/>{text("เทียบเลขบัญชีที่ได้รับ","Compare the account number")}</button>}
@@ -120,18 +126,23 @@ export default function PublicPropertyProfile({villa,loading,error,reference,go,
         {ready&&<span>{text("ทะเบียนที่พัก","Property registry")}{province&&" / "+province}</span>}
       </nav>
       <header className="vc-property-heading"><div>
-        <h1>{loading?text("กำลังโหลดที่พัก…","Loading property…"):ready?name:!error&&villa?text("QR นี้ยังใช้ตรวจที่พักไม่ได้","This property QR is inactive"):text("เปิดข้อมูลที่พักไม่ได้","Property details unavailable")}</h1>
+        <h1>{loading?text("โปรไฟล์ที่พัก","Property profile"):ready?name:!error&&villa?text("QR นี้ยังใช้ตรวจที่พักไม่ได้","This property QR is inactive"):text("เปิดข้อมูลที่พักไม่ได้","Property details unavailable")}</h1>
         {ready&&alternate&&alternate!==name&&<p className="vc-profile-alternate">{alternate}</p>}
         {ready&&(province||facts.length>0)&&<ul className="vc-profile-facts" aria-label={text("ข้อมูลที่พัก","Property facts")}>
           {province&&<li><ProfileIcon name="pin"/>{province}</li>}{facts.map(f=><li key={f.key}><ProfileIcon name={f.key}/>{f.label}</li>)}
         </ul>}
       </div>
         {ready&&villa&&<div className="vc-property-actions">
+          {contact&&<button type="button" onClick={()=>{
+            contactHeading.current?.focus({preventScroll:true});
+            contactHeading.current?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+          }}><Icon name="phone" size={17}/>{text("ติดต่อที่พัก","Contact property")}</button>}
           <a href={`https://www.google.com/maps/search/?${new URLSearchParams({api:"1",query:`${villa.name} ${villa.province}`})}`} target="_blank" rel="noopener noreferrer"><ProfileIcon name="map"/>{text("แผนที่","Map")}</a>
           <button type="button" disabled={preview} onClick={()=>void share()}><ProfileIcon name="share"/>{text("แชร์","Share")}</button>
           {shareMessage&&<span role="status">{shareMessage}</span>}
         </div>}
       </header>
+      {loading&&<div className="vc-data-wait"><RouteFeedback variant="public" title={text("กำลังโหลดข้อมูลที่พัก…","Loading property details…")}/></div>}
       {error&&<section role="alert"><p>{text("ตรวจสอบลิงก์หรือ QR ที่ได้รับ แล้วลองเปิดข้อมูลอีกครั้ง","Check the property link or QR and try again.")}</p><button className="outline-button" onClick={onRetry}>{text("ลองอีกครั้ง","Try again")}</button></section>}
       {ready&&villa&&<div className="vc-profile-gallery" onClick={event=>{
         if(event.detail===0&&(event.target as Element).closest(".villa-photo-thumbnails button")) {
@@ -147,10 +158,13 @@ export default function PublicPropertyProfile({villa,loading,error,reference,go,
             {events.length?<ol className="vc-profile-timeline">{events.map(event=><li key={event.label}><strong>{event.label}</strong><time dateTime={event.date}>{dateLabel(event.date)}</time></li>)}</ol>
               :<p>{text("ยังไม่มีวันที่ตรวจที่เผยแพร่","No review dates have been published.")}</p>}
           </section>
-          <section className="vc-profile-section vc-payment-information"><h2>{text("ช่องทางติดต่อและบัญชีรับเงิน","Contact and receiving account")}</h2>
-            <p>{text("ข้อมูลส่วนบุคคลถูกปกปิด คุณสามารถเทียบเลขบัญชีที่ได้รับจากผู้ให้เช่ากับทะเบียนได้","Full contact and account details are private. Compare the number from the host with the registry.")}</p>
+          <section className="vc-profile-section vc-payment-information"><h2 ref={contactHeading} tabIndex={-1} className="vc-contact-heading">{text("ช่องทางติดต่อและบัญชีรับเงิน","Contact and receiving account")}</h2>
+            <p>{contact ? text("ใช้ช่องทางที่ที่พักระบุในทะเบียนเพื่อยืนยันผู้รับจอง แล้วเทียบเลขบัญชีก่อนโอน","Confirm your booking through the property's registered contact and compare the account before you pay.")
+              : text("ตรวจข้อมูลบัญชีที่ได้รับจากผู้รับจองผ่านการเทียบกับทะเบียน","Compare the account details you received with this property's registry record.")}</p>
             <dl className="vc-profile-masked">
-              <div><dt>{text("เบอร์โทรทางการ","Official phone")}</dt><dd>{villa.maskedPhone?hidden:unavailable}</dd></div>
+              {contact?.operator&&<div><dt>{text("ผู้ประกอบการ / ผู้ติดต่อที่พัก","Property operator or contact")}</dt><dd>{contact.operator}</dd></div>}
+              <div><dt>{text("เบอร์ติดต่อที่พัก","Property phone")}</dt><dd>{contact?.phone ? <a className="vc-booking-channel" href={`tel:${contact.phone.replace(/[^\d+]/g,"")}`}>{contact.phone}</a> : !contact&&villa.maskedPhone?hidden:unavailable}</dd></div>
+              {contact?.email&&<div><dt>{text("อีเมลติดต่อที่พัก","Property email")}</dt><dd><a className="vc-booking-channel" href={`mailto:${encodeURIComponent(contact.email).replace(/%40/i,"@")}`}>{contact.email}</a></dd></div>}
               <div><dt>{text("บัญชีรับเงิน","Receiving account")}</dt><dd>{hasBankEvidence?hidden:unavailable}</dd></div>
               <div><dt>{text("ชื่อบัญชี","Account holder")}</dt><dd>{hasBankEvidence?hidden:unavailable}</dd></div>
             </dl>

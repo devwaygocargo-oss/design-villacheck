@@ -36,6 +36,12 @@ export type IconName =
   | "key"
   | "play"
   | "pause"
+  | "overview"
+  | "files"
+  | "archive"
+  | "settings"
+  | "plus"
+  | "logout"
   | "book";
 
 const paths: Record<IconName, ReactNode> = {
@@ -74,6 +80,12 @@ const paths: Record<IconName, ReactNode> = {
   key: <><circle cx="16.5" cy="7.5" r="4.5" /><path d="m13.3 10.7-10 10v-4h3v-3h3" /></>,
   play: <path d="m8 5 11 7-11 7z" />,
   pause: <><path d="M8 5v14M16 5v14" strokeWidth="3.2"/></>,
+  overview: <><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></>,
+  files: <><path d="M8 3h8l4 4v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M15 3v5h5M9.5 12h7m-7 4h5"/></>,
+  archive: <><rect x="3" y="4" width="18" height="5" rx="1.2"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></>,
+  settings: <><path d="M3 6h4m5 0h9M3 12h10m5 0h3M3 18h3m5 0h10"/><circle cx="9.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/></>,
+  plus: <path d="M12 5v14M5 12h14"/>,
+  logout: <><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M10 12h11m-4-4 4 4-4 4"/></>,
   book: <><path d="M12 6c-3-2-6-2.5-9-1v14c3-1.5 6-1 9 1 3-2 6-2.5 9-1V5c-3-1.5-6-1-9 1Zm0 0v14" /></>,
 };
 

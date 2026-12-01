@@ -1,6 +1,7 @@
 import {assertWriteSession} from "./write-session.mjs";
 import {demoVillaVisibilityKey,demoVillasVisible} from "./demo-villa-visibility.mjs"
 import {audit} from "./database.mjs"
+import {bookingContactSettingKey,bookingContactsVisible} from "./booking-contact.ts";
 import {demoMode} from "./demo-payment.mjs"
 import { randomUUID } from "node:crypto"
 import { listPlans, getPlan, levels, getVerificationMode } from "./catalog.mjs"
@@ -117,6 +118,13 @@ async function adminBusinessCore(
   if (path === "/api/admin/settings") {
     if (req.method === "PATCH" || req.method === "POST") {
       const data = await readBody(req)
+      if (!data || typeof data !== "object" || Array.isArray(data)) invalid("รูปแบบการตั้งค่าไม่ถูกต้อง");
+      if (Object.hasOwn(data,"publicBookingContactsVisible")) {
+        if (typeof data.publicBookingContactsVisible !== "boolean" || Object.keys(data).length !== 1) invalid("กรุณาระบุสถานะการแสดงช่องทางติดต่อที่พัก");
+        await db.prepare("INSERT INTO system_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(bookingContactSettingKey,String(data.publicBookingContactsVisible));
+        await audit(db,user,"public-booking-contacts.visibility",data.publicBookingContactsVisible?"visible":"hidden");
+        return {publicBookingContactsVisible:data.publicBookingContactsVisible};
+      }
       if (data.paymentVerificationMode !== "MANUAL")
         invalid("ระบบนี้ใช้ Admin ตรวจสลิปด้วยตนเองเท่านั้น")
       if(config.appEnvironment==='production'&&data.demoMode===true)invalid("Production does not allow Demo mode");
@@ -136,6 +144,7 @@ async function adminBusinessCore(
         config.paymentVerificationMode || "MANUAL",
       ),
       autoProviderConfigured: false,
+      publicBookingContactsVisible: bookingContactsVisible(await db.prepare("SELECT value FROM system_settings WHERE key=?").get(bookingContactSettingKey)),
       demoMode: await demoMode(db,config),
     }
   }

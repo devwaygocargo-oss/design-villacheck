@@ -84,11 +84,13 @@ export async function currentAccount() {
   const current=accountReads.get(portal);
   if (current?.epoch===epoch) return current.promise;
   const path=session==="admin"?"/auth/admin-me":"/auth/me";
-  const promise=request<{user:Account;csrf:string}>(path,undefined,{portal}).then(identity=>{
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  const promise=request<{user:Account;csrf:string}>(path,undefined,{portal,signal:controller.signal}).then(identity=>{
     if (epoch!==sessionEpoch) throw new ApiError(409,translateUi("บัญชีเข้าสู่ระบบเปลี่ยนแล้ว กรุณาโหลดข้อมูลอีกครั้ง",getLocale()));
     csrf[session]=identity.csrf;
     return projectAccount(identity.user,portal);
-  }).finally(()=>{if(accountReads.get(portal)?.promise===promise)accountReads.delete(portal);});
+  }).finally(()=>{clearTimeout(timeout);if(accountReads.get(portal)?.promise===promise)accountReads.delete(portal);});
   accountReads.set(portal,{epoch,promise});
   return promise;
 }
