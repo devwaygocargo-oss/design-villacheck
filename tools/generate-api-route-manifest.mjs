@@ -1,8 +1,8 @@
 import fs from 'node:fs';import path from 'node:path';import ts from 'typescript';
 const exact=new Set(),patterns=new Map();
-// The public release policy declares deny prefixes, not new API resources.
+// Release and permission policies contain route prefixes; only handlers define resources.
 // Every allowed endpoint remains declared by the original route handlers.
-for(const file of fs.readdirSync('server').filter(f=>f.endsWith('.mjs')&&!/test|fixture|api-route-manifest/.test(f)&&f!=='public-phase1-release.mjs')){
+for(const file of fs.readdirSync('server').filter(f=>f.endsWith('.mjs')&&!/test|fixture|api-route-manifest/.test(f)&&!['public-phase1-release.mjs','business-permissions.mjs'].includes(f))){
  const source=ts.createSourceFile(file,fs.readFileSync(path.join('server',file),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
  const visit=node=>{if(ts.isStringLiteralLike(node)&&/^\/api\/[A-Za-z0-9/_-]+$/.test(node.text)&&!node.text.endsWith('/'))exact.add(node.text);
  if(node.kind===ts.SyntaxKind.RegularExpressionLiteral){const literal=node.getText(source),end=literal.lastIndexOf('/'),pattern=literal.slice(1,end),flags=literal.slice(end+1).replace(/[gy]/g,'');if(pattern.includes('api\\/')){try{new RegExp(pattern,flags);patterns.set(pattern,{pattern,flags})}catch{ /* Exclude unusable patterns. */ }}}

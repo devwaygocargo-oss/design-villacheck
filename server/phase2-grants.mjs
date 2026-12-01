@@ -1,6 +1,6 @@
 import {phase2ProductionTarget} from './phase2-production.mjs';
 import {selectByIds} from './villa-read-context.mjs';
-import {grantApplies, grantState, grantsForBatch, selectGrantForVilla} from './phase2-grant-selection.ts';
+import {grantApplies, grantState, selectOwnerGrants, selectGrantForVilla} from './phase2-grant-selection.ts';
 export {grantApplies, grantState, selectGrantForVilla};
 export const grantEnvironment=db=>db.connectionIdentity?.host?.replace('-pooler.','.')===phase2ProductionTarget.host?'PRODUCTION':'SANDBOX';
 export async function readEnvironmentGrants(db){
@@ -26,16 +26,20 @@ export async function selectedPhase2Grant(db,villa,now){const g=await selectedPh
 export async function selectedGrantsForVillas(db, villas, now, grantsByOwner) {
   const result = new Map();
   if (!grantsByOwner.size || !villas.length) return result;
-  const applicable = grantsForBatch(villas,grantsByOwner);
-  if (!applicable.size) return result;
-  const keys = Array.from(applicable.keys(), id=>'phase2:v1:selection:'+id);
-  const rows = await selectByIds(db,'SELECT key,value FROM system_settings WHERE key',keys);
-  const selections = new Map(rows.map(row=>[row.key,row]));
-  for (const villa of villas) {
-    const grants = applicable.get(villa.id);
-    if (grants) result.set(villa.id,selectGrantForVilla(grants,selections.get('phase2:v1:selection:'+villa.id),villa,now));
+  const relevant = villas.filter(villa => grantsByOwner.get(villa.owner_id)?.length);
+  if (!relevant.length) return result;
+  const prefix = 'phase2:v1:selection:';
+  const rows = await selectByIds(db,'SELECT key,value FROM system_settings WHERE key',relevant.map(v=>prefix+v.id));
+  const selections = new Map(rows.map(row=>[row.key.slice(prefix.length),row]));
+  const owners = Map.groupBy(relevant,v=>v.owner_id);
+  for (const [owner, owned] of owners) {
+    selectOwnerGrants(owned,grantsByOwner.get(owner),selections,now,result);
   }
-  return result;
+  if (owners.size === 1) return result;
+  // Keep the caller's villa order for reminder enumeration even when owners interleave.
+  const ordered = new Map();
+  for (const villa of relevant) if (result.has(villa.id)) ordered.set(villa.id,result.get(villa.id));
+  return ordered;
 }
 
 export async function currentReminderEntitlements(db, now, ownerId) {

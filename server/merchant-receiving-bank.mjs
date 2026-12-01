@@ -1,6 +1,5 @@
 import {submitMerchantChange} from './merchant-change-approval.mjs';
 import {assertWriteSession} from './write-session.mjs';
-import {audit} from './database.mjs';
 const fail=(status,code,message)=>{throw Object.assign(Error(message),{status,code})};
 const key=id=>'merchant_receiving_bank:'+id;
 const text=(value,max=120)=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=max&&!/[\x00-\x1f\x7f]/.test(value)?value.trim():null;

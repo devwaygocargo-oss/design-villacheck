@@ -5,6 +5,7 @@ import {readVillaCandidates} from './public-villa-candidates.ts';
 import {loadTrustContext,selectByIds} from './villa-read-context.mjs';
 import {archivedVilla} from './villa-archive.mjs';
 import {publicCover} from './cover-review.mjs';
+import {isVillaReference} from './villa-reference.mjs';
 import {demoVillaVisibilityKey,demoVillasVisibleValue,isDemoVilla,isAllocatedTestListing,isProductionCleanupTestListing} from "./demo-villa-visibility.mjs"
 // Approved public state is independent of the mutable draft. Never return private snapshots directly.
 export async function publicRevision(db,current,context,options){
@@ -35,7 +36,7 @@ export async function resolvePublicQr(db,qr,options={}){
  const {includeInactive=false}=options;
  let current=await db.prepare("SELECT * FROM villas WHERE qr=?").get(qr)
  if(!current){const alias=await db.prepare("SELECT value FROM system_settings WHERE key=?").get("qr_alias:"+qr);if(alias)current=await db.prepare("SELECT * FROM villas WHERE id=?").get(JSON.parse(alias.value).villaId)}
- if(!current&&/^VC-[a-zA-Z0-9-]{1,100}$/.test(qr)){
+ if(!current&&isVillaReference(qr)){
   const history=await db.prepare("SELECT value FROM system_settings WHERE key LIKE 'villa_approved_history:%' AND value LIKE ?").all('%"qr":"'+qr+'"%')
   const snapshot=history.map(r=>JSON.parse(r.value)).find(s=>s.villa.qr===qr)
   if(snapshot)current=await db.prepare("SELECT * FROM villas WHERE id=?").get(snapshot.villa.id)

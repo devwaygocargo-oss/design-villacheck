@@ -1,7 +1,7 @@
 import {MembershipDashboardCard} from "./IntegratedMembership";
 import ListPagination from "./ListPagination";
 import {t as translateSystem} from "./locale"
-import {t,localeTag} from "./locale"
+import {localeTag} from "./locale"
 import {useLocale,type Locale} from './locale';
 import {tr} from './reviewTransferTranslations';
 import PropertySearchSelect,{type CheckProperty} from './PropertySearchSelect';

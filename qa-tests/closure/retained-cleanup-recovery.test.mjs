@@ -1,3 +1,4 @@
+import {authorizeFixtureFinance} from '../phase2/finance-fixture.mjs';
 import fs from 'node:fs';
 // Synthetic local recovery proof only. This is not a production cleanup command.
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID,createHash} from 'node:crypto';import {merchantFixture} from './helpers/merchant-test-fixture.mjs';
@@ -43,6 +44,11 @@ test('revised synthetic 2/9 preserves both owner roles and Admin media access, e
 
 test('retained ownership documents stay byte-exact and owner/Admin readable after revised cleanup; existing audit rows survive read-audit appends',async t=>{
  const {f,targets,access,mutate,state}=await setup(t),admin=await f.login(f.admin);const docs=async()=>{for(const target of targets){const original=await f.db.prepare('SELECT bytes FROM documents WHERE id=?').get(target.document);assert.deepEqual((await f.expect('/documents/'+target.document,undefined,target.session)).body,Buffer.from(original.bytes));assert.deepEqual((await f.expect('/admin/documents/'+target.document,undefined,admin)).body,Buffer.from(original.bytes));await f.expect('/documents/'+target.document,undefined,undefined,401);const foreign=targets.find(other=>other.id!==target.id);const denied=await f.request('/documents/'+target.document,undefined,foreign.session);assert([403,404].includes(denied.status));}};
- await docs();const before=await state();await mutate(false);await docs();await access();const after=await state();assert.equal(digest(after.documents),digest(before.documents));for(const row of before.audits)assert.deepEqual(after.audits.find(r=>r.id===row.id),row);
+ await docs();const before=await state();await mutate(false);
+ // Removed listings no longer establish which attachments are KYC. Retained owners and
+ // explicitly authorized finance staff keep access; an ordinary reviewer cannot infer it.
+ for (const target of targets) await f.expect('/admin/documents/'+target.document,undefined,admin,403);
+ await authorizeFixtureFinance(f.db,f.admin);
+ await docs();await access();const after=await state();assert.equal(digest(after.documents),digest(before.documents));for(const row of before.audits)assert.deepEqual(after.audits.find(r=>r.id===row.id),row);
  if(process.env.VC_CLEANUP_EVIDENCE_DIR){const path=process.env.VC_CLEANUP_EVIDENCE_DIR+'/recovery.json',record=JSON.parse(fs.readFileSync(path));record.retainedDocumentOwnerAdminAccessBeforeAfter='PASS_AUTHORIZED_MERCHANT_OWNER_AND_ADMIN';record.preexistingUserRoleDocumentDenialPreserved=true;record.existingAuditRowsUnchangedNewReadAuditsRetained=true;fs.writeFileSync(path,JSON.stringify(record,null,2));}
 });

@@ -1,13 +1,8 @@
-import EmbeddedPostgres from 'embedded-postgres';
-import {mkdtempSync,rmSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {randomBytes,createHash} from 'node:crypto';
-import {createServer} from 'node:net';
+import {disposablePostgres} from '../helpers/disposable-postgres.mjs';
+import {rmSync,mkdirSync} from 'node:fs';
 import {spawn} from 'node:child_process';
-const reserve=createServer();await new Promise(r=>reserve.listen(0,'127.0.0.1',r));const port=reserve.address().port;await new Promise(r=>reserve.close(r));
-const dir=mkdtempSync(join(tmpdir(),'vc-p2-')),password=randomBytes(24).toString('hex');
-const pg=new EmbeddedPostgres({databaseDir:join(dir,'db'),user:'postgres',password,port,persistent:false,postgresFlags:['-h','127.0.0.1'],onLog:()=>{},onError:()=>{}});
+import {writeCurrentSourceManifest} from '../helpers/current-source-manifest.mjs';
+const {dir,port,password,pg}=await disposablePostgres('vc-p2-');
 let code=0;
 try{
  await pg.initialise();await pg.start();mkdirSync('qa-evidence',{recursive:true});
@@ -19,9 +14,7 @@ try{
  const run=args=>new Promise((resolve,reject)=>{const child=spawn(process.execPath,args,{env,stdio:'inherit'});child.once('exit',c=>resolve(c??1));child.once('error',reject);});
  code=process.argv.includes('--production-gate-only')?await run(['--test','qa-tests/phase2/production-schema.test.mjs','qa-tests/phase2/production-demo-gate.test.mjs','qa-tests/phase2/production-core.test.mjs']):process.argv.includes('--payment-audit-only')?await run(['--test','qa-tests/phase2/omise.test.mjs','qa-tests/phase2/business-permissions.test.mjs']):process.argv.includes('--business-permissions-only')?await run(['--test','qa-tests/phase2/business-permissions.test.mjs','qa-tests/phase2/independent-owner.test.mjs','qa-tests/phase2/integration-admin.test.mjs']):process.argv.includes('--closure-fixes-only')?await run(['--test','qa-tests/phase2/core.test.mjs','qa-tests/phase2/independent-owner.test.mjs','qa-tests/phase2/game-responses.test.mjs']):process.argv.includes('--owner-capability-only')?await run(['--test','qa-tests/phase2/independent-owner.test.mjs']):evidenceBrowser?await run(['qa-tests/phase2/'+evidenceBrowser+'.mjs']):process.argv.includes('--game-responses-browser-only')?await run(['qa-tests/phase2/game-responses-browser.mjs']):process.argv.includes('--paid-qr-browser-only')?await run(['qa-tests/phase2/paid-qr-expiry-browser.mjs']):process.argv.includes('--latest-business-browser-only')?await run(['qa-tests/phase2/latest-decisions-browser.mjs']):process.argv.includes('--owner-browser-only')?await run(['qa-tests/phase2/independent-owner-browser.mjs']):process.argv.includes('--ui-only')?0:process.argv.includes('--approved-browser-only')?await run(['qa-tests/phase2/approved-decisions-browser.mjs']):await run(['--test','qa-tests/phase2/production-schema.test.mjs','qa-tests/phase2/production-demo-gate.test.mjs','qa-tests/phase2/business-permissions.test.mjs','qa-tests/phase2/evidence-portability.test.mjs','qa-tests/phase2/company-approval.test.mjs','qa-tests/phase2/game-responses.test.mjs','qa-tests/phase2/release-review.test.mjs','qa-tests/phase2/production-qr-proposal.test.mjs','qa-tests/phase2/paid-qr-expiry.test.mjs','qa-tests/phase2/latest-decisions.test.mjs','qa-tests/phase2/production-core.test.mjs','qa-tests/phase2/owner-qa-readonly.test.mjs','qa-tests/phase2/integration-admin.test.mjs','qa-tests/phase2/independent-owner.test.mjs','qa-tests/phase2/core.test.mjs','qa-tests/phase2/omise.test.mjs','qa-tests/phase2/continuation.test.mjs','qa-tests/phase2/operations.test.mjs','qa-tests/phase2/approved-decisions.test.mjs','qa-tests/phase2/final-decisions.test.mjs','qa-tests/phase2/handover.test.mjs']);
  if(code===0&&process.argv.includes('--regression')){
-  const manifest=JSON.parse(readFileSync('qa-tests/closure/source-manifest.json'));manifest.artifact=process.cwd();
-  manifest.files=manifest.files.map(f=>({...f,sha256:createHash('sha256').update(readFileSync(f.file)).digest('hex')}));
-  writeFileSync(dir+'/current-source.json',JSON.stringify(manifest));env.VILLACHECK_SECURITY_SOURCE_MANIFEST=dir+'/current-source.json';
+  env.VILLACHECK_SECURITY_SOURCE_MANIFEST=writeCurrentSourceManifest(dir+'/current-source.json');
   code=process.argv.includes('--game-responses-browser-only')?await run(['qa-tests/phase2/game-responses-browser.mjs']):process.argv.includes('--paid-qr-browser-only')?await run(['qa-tests/phase2/paid-qr-expiry-browser.mjs']):process.argv.includes('--latest-business-browser-only')?await run(['qa-tests/phase2/latest-decisions-browser.mjs']):process.argv.includes('--owner-browser-only')?await run(['qa-tests/phase2/independent-owner-browser.mjs']):process.argv.includes('--ui-only')?0:process.argv.includes('--approved-browser-only')?await run(['qa-tests/phase2/approved-decisions-browser.mjs']):await run(['--test','--test-concurrency=2',...['qa-tests/closure/gap-closure.test.mjs','qa-tests/owner-decisions/registry.test.mjs','qa-tests/closure/privacy-requests.test.mjs','qa-tests/closure/session-expiration.test.mjs','qa-tests/closure/villa-drafts.test.mjs','qa-tests/closure/retained-cleanup-recovery.test.mjs','qa-tests/owner-decisions/future-review-policy.test.mjs','qa-tests/owner-decisions/capability.test.mjs','qa-tests/owner-decisions/delta.test.mjs','qa-tests/closure/auth-providers.test.mjs']]);
  }
  if(code===0&&process.argv.includes('--integrated-browser'))code=await run(['qa-tests/phase2/integrated-browser.mjs']);

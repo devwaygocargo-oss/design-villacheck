@@ -8,7 +8,6 @@ const exact=new Set([
   "/api/admin/accounts",
   "/api/admin/advertisements",
   "/api/admin/audit-log",
-  "/api/admin/bank-evidence",
   "/api/admin/basic-promotion",
   "/api/admin/change-approvals",
   "/api/admin/checks",
@@ -171,10 +170,6 @@ const patterns=[
     "flags": ""
   },
   {
-    "pattern": "^\\/api\\/(?:payments|invoices|receiving-bank)(?:\\/|$)",
-    "flags": ""
-  },
-  {
     "pattern": "^\\/api\\/(?:reviews\\/[a-f0-9-]{36}\\/appeal|merchant\\/reviews\\/[a-f0-9-]{36}\\/reply|admin\\/reviews\\/[a-f0-9-]{36}\\/moderate)$",
     "flags": ""
   },
@@ -227,23 +222,7 @@ const patterns=[
     "flags": ""
   },
   {
-    "pattern": "^\\/api\\/admin\\/(access-roles|role|roles|permissions)(?:\\/|$)",
-    "flags": ""
-  },
-  {
     "pattern": "^\\/api\\/admin\\/(accounts|leads|qr|subscriptions)\\/[a-f0-9-]{36}$",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(accounts|users|merchants)(?:\\/|$)",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(documents|review-sample-document)(?:\\/|$)",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(gateway|payment-gateway)(?:\\/|$)",
     "flags": ""
   },
   {
@@ -251,47 +230,11 @@ const patterns=[
     "flags": ""
   },
   {
-    "pattern": "^\\/api\\/admin\\/(merchant-registrations|registration-documents|owner-verification|ownership-documents)(?:\\/|$)",
-    "flags": ""
-  },
-  {
     "pattern": "^\\/api\\/admin\\/(packages|leads|settings|subscriptions)",
     "flags": ""
   },
   {
-    "pattern": "^\\/api\\/admin\\/(packages|package-promotions|basic-promotion)(?:\\/|$)",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(packages|package-promotions|package-entitlements|basic-promotion|promotions)(?:\\/|$)",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(privacy-requests|owner-notifications)(?:\\/|$)",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(receiving-bank|change-approvals)(?:\\/|$)",
-    "flags": ""
-  },
-  {
     "pattern": "^\\/api\\/admin\\/(reports|tickets)\\/([a-f0-9-]+)$",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(reports|tickets|checks|leads)(?:\\/|$)",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(reviews|advertisements|social-jobs|social-materials)(?:\\/|$)",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(settings|email-test|otp)(?:\\/|$)",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/(villa-archive|villa-pages|merchant-changes|property-media|media-upload|qr|qr-verification)(?:\\/|$)",
     "flags": ""
   },
   {
@@ -308,10 +251,6 @@ const patterns=[
   },
   {
     "pattern": "^\\/api\\/admin\\/change-approvals\\/([a-f0-9-]{36})\\/(approve|reject)$",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/cms(?:\\/|$)",
     "flags": ""
   },
   {
@@ -347,10 +286,6 @@ const patterns=[
     "flags": ""
   },
   {
-    "pattern": "^\\/api\\/admin\\/package-entitlements(?:\\/|$)",
-    "flags": ""
-  },
-  {
     "pattern": "^\\/api\\/admin\\/package-entitlements\\/([a-z0-9_-]+)$",
     "flags": ""
   },
@@ -367,15 +302,7 @@ const patterns=[
     "flags": ""
   },
   {
-    "pattern": "^\\/api\\/admin\\/payments(?:\\/|$)",
-    "flags": ""
-  },
-  {
     "pattern": "^\\/api\\/admin\\/payments\\/([a-f0-9-]+)\\/(approve|reject)$",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/admin\\/promotions(?:\\/|$)",
     "flags": ""
   },
   {
@@ -419,10 +346,6 @@ const patterns=[
     "flags": ""
   },
   {
-    "pattern": "^\\/api\\/admin\\/subscriptions(?:\\/|$)",
-    "flags": ""
-  },
-  {
     "pattern": "^\\/api\\/admin\\/subscriptions\\/([a-f0-9-]+)$",
     "flags": ""
   },
@@ -463,10 +386,6 @@ const patterns=[
     "flags": ""
   },
   {
-    "pattern": "^\\/api\\/invoices\\/[^/]+\\/(confirm|reject)$",
-    "flags": ""
-  },
-  {
     "pattern": "^\\/api\\/mails\\/([a-f0-9-]+)\\/retry$",
     "flags": ""
   },
@@ -504,10 +423,6 @@ const patterns=[
   },
   {
     "pattern": "^\\/api\\/payments\\/([a-f0-9-]+)\\/slip$",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/phase2\\/(orders|payment|company-decisions|company-approval-requests|sandbox)(?:\\/|$)",
     "flags": ""
   },
   {
@@ -584,14 +499,6 @@ const patterns=[
   },
   {
     "pattern": "^\\/api\\/villas\\/([a-f0-9-]+)\\/verification-level$",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/villas\\/[^/]+\\/(?:purchase|upgrade|renew|package|payment)",
-    "flags": ""
-  },
-  {
-    "pattern": "^\\/api\\/villas\\/[^/]+\\/review$",
     "flags": ""
   },
   {

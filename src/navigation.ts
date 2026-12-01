@@ -1,3 +1,4 @@
+import {isMerchantWorkspacePage} from "./workspaceRoute";
 import {useUiLanguage} from './uiLanguage';
 import { useEffect, useState } from "react";
 import { homepageMetadata } from "./site-metadata";
@@ -90,7 +91,7 @@ export function usePageNavigation<T extends string>() {
     }
     const params = new URLSearchParams({ page });
     if (item) params.set("item", item);
-    const base = page === "business-owner-workspace" ? "/owner" : page.startsWith("user-") && page !== "user-registration" ? "/dashboard" : page.startsWith("owner-") && !["owner-auth","owner-registration","owner-guide"].includes(page) ? "/merchant" : "/";
+    const base = page === "business-owner-workspace" ? "/owner" : page.startsWith("user-") && page !== "user-registration" ? "/dashboard" : isMerchantWorkspacePage(page) ? "/merchant" : "/";
     const hash = page === "admin-login" ? adminLoginUrl(location.page,location.item) : page.startsWith("admin-") ? `/admin#${params}` : `${base}${base === "/owner" && new URLSearchParams(window.location.search).get("context")==="admin" ? "?context=admin" : ""}${base === "/" && window.location.pathname === "/" ? window.location.search : ""}#${params}`;
     if(/^\/admin(?:\/|$)/.test(window.location.pathname) !== page.startsWith("admin-") || window.location.pathname === "/search" || window.location.pathname.startsWith("/villa/")){window.location.assign(hash);return;}
     if (window.location.pathname + window.location.hash !== hash) window.history.pushState(null, "", hash);

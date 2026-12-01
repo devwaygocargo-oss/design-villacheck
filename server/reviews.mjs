@@ -5,10 +5,8 @@ import {publicOtpEmail,publicOtpPhone,normalizeProfileOtpPhone} from './role-otp
 import {createHash} from 'node:crypto';
 import {reviewMediaUpload,attachReviewMedia} from "./review-media.mjs";
 import {publicReviewPage,privateReviewerLabel} from './review-presentation.mjs';
-import scope from './staging-merchant-scope.json' with {type:'json'};
 import {trustDto} from "./catalog.mjs"
 import {resolvePublicQr} from "./public-revision.mjs"
-import {packageEntitlements} from "./package-entitlements.mjs"
 import { randomUUID } from "node:crypto"
 import { audit } from "./database.mjs"
 const fail = (status, message) => {

@@ -162,7 +162,7 @@ export function createPrimaryOtpLogin(db,config,{otpChannels,otpDestination,tran
    if(purpose==='register'&&identity)fail(409,'ช่องทางนี้มีบัญชี Merchant แล้ว กรุณาเข้าสู่ระบบ');
    if(purpose==='link_identity'&&identity&&identity.id!==options.bindingUser.id)fail(409,'ช่องทางนี้ผูกกับบัญชีอื่นแล้ว กรุณาใช้ช่องทางอื่น');
    const phoneChange=purpose==='link_identity'&&channel==='sms'?await preparePhoneChange(db,options.bindingUser,destination,data):null;
-   const id=randomUUID(),now=Date.now(),row={id,channel,destination,account_type:role,purpose};
+   const id=randomUUID(),now=Date.now();
    const marker={policy:'EXISTING_ACCOUNT_LOGIN',unified:config.unifiedAuthEnabled===true,userId:purpose==='link_identity'?options.bindingUser.id:identity?.id||null,role,channel,purpose,registration,...(phoneChange?{phoneChange:phoneChange.snapshot}:{}),browserHash:browser,deliveryState:'PENDING'};
    await db.transaction(async()=>{
     if(phoneChange)await phoneChange.reserve();

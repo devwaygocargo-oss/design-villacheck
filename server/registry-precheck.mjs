@@ -1,22 +1,20 @@
 import {decisionAudit,approvedReviewAuthority} from './decision-audit.mjs';
-import {paidQrVisibility,batchPaidQrVisibility} from './phase2-paid-qr-visibility.mjs';
-import {readEnvironmentGrants} from './phase2-grants.mjs';
-import {requirePhase2,requirePhase2Database} from './phase2-policy.mjs';
+import {paidQrVisibility} from './phase2-paid-qr-visibility.mjs';
 import {hasAdminAccess} from './admin-access.mjs';
 import {merchantProfile} from './merchant-capabilities.mjs';
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto'
-import {publishedVillas,publicRevision,isDirectoryVilla} from './public-revision.mjs'
+import {publishedVillaBatches,publicRevision,isDirectoryVilla} from './public-revision.mjs'
 import {trustDto} from './catalog.mjs'
 import {isDemoVilla,demoVillasVisible} from './demo-villa-visibility.mjs'
 import {audit} from './database.mjs'
 import {assertWriteSession} from './write-session.mjs'
-import {loadTrustContext,selectByIds} from './villa-read-context.mjs'
+import {isVillaReference as ref} from './villa-reference.mjs'
+import {loadTrustContext} from './villa-read-context.mjs'
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})}
 const read=async(db,key)=>{const row=await db.prepare('SELECT value FROM system_settings WHERE key=?').get(key);return row?JSON.parse(row.value):null}
 const put=(db,key,value)=>db.prepare('INSERT INTO system_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,JSON.stringify(value))
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const normalize=value=>String(value||'').normalize('NFKC').replace(/[ -]/g,'')
-const ref=value=>typeof value==='string'&&/^VC-[A-Za-z0-9-]{1,100}$/.test(value)
 const validDate=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&Date.parse(value)<=Date.now()+60000
 const fields=(data,allowed)=>{if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(k=>!allowed.includes(k)))fail(400,'ข้อมูลคำขอไม่ถูกต้อง')}
 const scalarQuery=(url,allowed)=>{for(const key of url.searchParams.keys())if(!allowed.includes(key)||url.searchParams.getAll(key).length!==1)fail(400,'ข้อมูลคำขอไม่ถูกต้อง')}
@@ -78,22 +76,31 @@ async function target(db,qr){
  if(villa&&process.env.APP_ENV==='production'&&isDemoVilla(villa))return null
  return villa||null
 }
-async function searchPublishedVillas(db, query, config) {
- const name=query.toLowerCase();
- const candidates=(await publishedVillas(db)).filter(v=>
-  !(process.env.APP_ENV==='production' && isDemoVilla(v)) &&
-  [v.name,v.name_en].some(label=>String(label||'').normalize('NFKC').toLowerCase().includes(name))
- );
- if (!candidates.length || config?.phase2Enabled!==true) return candidates;
- requirePhase2(config);
- requirePhase2Database(db,config);
- const [grants,subscriptions]=await Promise.all([
-  readEnvironmentGrants(db),
-  selectByIds(db,'SELECT owner_id,expires,lifecycle FROM subscriptions WHERE owner_id',candidates.map(v=>v.owner_id)),
- ]);
- const visible=await batchPaidQrVisibility(db,candidates,config,Map.groupBy(grants,g=>g.userId),
-  new Map(subscriptions.map(row=>[row.owner_id,row])));
- return candidates.filter(v=>visible.get(v.id)?.visible);
+async function searchPublishedVillas(db, query, cursor, options) {
+ const needle=query.toLowerCase(), properties=[];
+ let matched=0;
+ // Count the same candidates as the cursor, including those later excluded by QR status.
+ // One matching row beyond the page suffices to establish whether another page exists.
+ for await (const batch of publishedVillaBatches(db,options)) {
+  const remaining=[];
+  for (const villa of batch) {
+   if (process.env.APP_ENV==='production' && isDemoVilla(villa)) continue;
+   if (![villa.name,villa.name_en].some(label=>String(label||'').normalize('NFKC').toLowerCase().includes(needle))) continue;
+   if (matched<cursor) { matched++; continue; }
+   remaining.push(villa);
+  }
+  if (!remaining.length) continue;
+  if (properties.length===8) return {properties,nextCursor:matched<=200?matched:null};
+  const context=await loadTrustContext(db,remaining);
+  for (const villa of remaining) {
+   if (properties.length===8) return {properties,nextCursor:matched<=200?matched:null};
+   matched++;
+   if ((await trustDto(db,villa,context,options)).qrStatus==='ACTIVE') {
+    properties.push({id:villa.id,qr:villa.qr,name:villa.name,nameEn:villa.name_en||'',province:villa.province,photoUrl:villa.photo_url||null});
+   }
+  }
+ }
+ return {properties,nextCursor:null};
 }
 
 async function eligibility(db,villa,trustOptions) {
@@ -164,11 +171,9 @@ export async function registryPrecheckApi(db,user,req,path,url,body,validateDocu
   if(query.length>100||/[\x00-\x1f]/.test(query)||!Number.isInteger(cursor)||cursor<0||cursor>200)fail(400,'คำค้นหาไม่ถูกต้อง')
   if(query.length<2)return{properties:[],nextCursor:null}
   await budget(db,user,'search',120)
-  const matching=await searchPublishedVillas(db,query,trustOptions.phase2Config)
-  const context=await loadTrustContext(db,matching),properties=[];let index=cursor
-  for(;index<matching.length&&properties.length<8;index++){const v=matching[index];if((await trustDto(db,v,context,trustOptions)).qrStatus==='ACTIVE')properties.push({id:v.id,qr:v.qr,name:v.name,nameEn:v.name_en||'',province:v.province,photoUrl:v.photo_url||null})}
-  await audit(db,user,'registry.precheck.search','bounded-public-property-search')
-  return{properties,nextCursor:index<matching.length&&index<=200?index:null}
+  const page=await searchPublishedVillas(db,query,cursor,trustOptions);
+  await audit(db,user,'registry.precheck.search','bounded-public-property-search');
+  return page;
  }
  const data=req.method==='GET'?null:await body(req)
  if(req.method==='GET')scalarQuery(url,['qr']);else fields(data,['qr','account','viewToken'])

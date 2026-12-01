@@ -1,5 +1,4 @@
 import {CAROUSEL_DEFAULT_MS} from "./carousel-timing.mjs";
-import {diverseEditorialDefaults} from "./demo-image-catalog.mjs";
 import {statusGuideBlocks} from "./status-guide.mjs";
 import {expandedNews} from "./news-content.mjs";
 import {presentationDefaults} from "./cms-presentation.mjs";
@@ -161,7 +160,5 @@ const initialCmsDefaults = {
   faqs: helpQuestions.map(q => ({id: q.id, question: q.th[0], answer: q.th[1], visible: true})),
 }
 
-// Default homepage and article illustrations each use a different licensed photo.
-let editorialImageIndex=0;
 const diversifyDefaultImages=value=>typeof value==="string"&&value.startsWith("/demo/")?"/villa-placeholder.svg":Array.isArray(value)?value.map(diversifyDefaultImages):value&&typeof value==="object"?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,diversifyDefaultImages(item)])):value;
 export const cmsDefaults=diversifyDefaultImages(initialCmsDefaults);

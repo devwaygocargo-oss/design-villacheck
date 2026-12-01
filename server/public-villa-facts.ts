@@ -52,10 +52,13 @@ export function villaFactWarnings(villa: Villa, details: StoredDetails | null | 
   }
   if (typeof details?.description !== 'string') return warnings;
   const text = details.description.slice(0, 5000).replace(/[๐-๙]/g, digit => String(digit.charCodeAt(0) - 0x0e50));
+  // Hide compound quantities before looking for a single count. A marker prevents a match from
+  // joining words across the removed text (e.g. "2 – 3 bedrooms" or "bathrooms: 1.5").
+  const singleClaims = text.replace(/\d+(?:\s*(?:[-–—/.,]|\bto\b|ถึง)\s*\d+)+/giu, '#');
   for (const field of Object.keys(descriptionClaims) as CountField[]) {
     const structuredValue = facts[field];
     if (structuredValue === null) continue;
-    for (const match of text.matchAll(descriptionClaims[field])) {
+    for (const match of singleClaims.matchAll(descriptionClaims[field])) {
       const claimed = count(match[1] ?? match[2]);
       if (claimed !== null && claimed !== structuredValue) {
         warnings.push({field, source: 'description', structuredValue, conflictingValue: claimed});

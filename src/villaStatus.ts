@@ -1,5 +1,4 @@
 import {t as translateSystem} from "./locale"
-import {t} from './locale'
 // Presentation only: workflow values and review history remain unchanged.
 export function villaStatusBadge(villa:{status:string;document?:{data?:string};documentReviewStatus?:string;reviewRequest?:{startedAt?:string}}){
  if(villa.status==='approved')return {label:translateSystem('อนุมัติแล้ว'),tone:'approved'}

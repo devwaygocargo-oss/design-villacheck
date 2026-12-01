@@ -13,7 +13,7 @@ import PackageComingSoon from './PackageComingSoon'
 import DocumentManagement from './DocumentManagement'
 import VillaCountWarnings from './VillaCountWarnings'
 import {villaFactWarnings} from '../server/public-villa-facts'
-import {t,formatDate,useLocale} from './locale'
+import {formatDate,useLocale} from './locale'
 import {uiText,getLocale} from "./uiLanguage";
 import {propertyName} from "./propertyNames";
 import {onPublicVillaRefresh} from './publicVillaRefresh'
@@ -50,7 +50,6 @@ function status(v: MerchantVilla) {
   if (!v.qr) return "อนุมัติแล้ว · QR ยังไม่เปิดใช้งาน"
   return v.trialUnlimited ? "QR ใช้งานได้ · Basic Verify · สิทธิ์โปรโมชั่น" : new Date(v.expires) <= new Date() ? "QR หมดอายุ" : "QR ใช้งานได้"
 }
-const approvalStatus = (value: MerchantVilla["status"]) => t(({pending:"รออนุมัติ",approved:"อนุมัติแล้ว",changes:"รอการแก้ไข",rejected:"ไม่อนุมัติ"})[value]);
 export function VillaQr({ villa, admin = false }: { villa: Pick<MerchantVilla,"name"|"qr"|"qrStatus"|"verificationLevel"|"trialUnlimited"|"expires">; admin?: boolean }) {
   const {t:qrText} = useLocale()
   const qrLabel = qrText("QR ของ {v0}", {v0:villa.name})
@@ -117,13 +116,11 @@ function draftValues(form: VillaDraftFields) {
 export default function Backoffice({
   page,
   go,
-  initialPackage = "Basic Verify",
   initialItem = "",
 }: {
   page: Page
   go: (page: Page, item?: string) => void
   initialItem?: string
-  initialPackage?: string
 }) {
   const {locale}=useLocale()
   const copy=(th:string,en:string)=>locale==='en'?en:th;
@@ -474,7 +471,6 @@ export default function Backoffice({
                       invoice={invoice}
                       admin={admin}
                       instructions={store.demoMode ? store.paymentInstructions : (invoice.paymentInstructions ?? store.paymentInstructions)}
-                      configured={store.paymentConfigured}
                       demo={store.demoMode}
                       busy={busy}
                       perform={perform}
@@ -488,7 +484,7 @@ export default function Backoffice({
     <button type="button" className="text-button" onClick={()=>go("owner-package")}>{translateSystem("← กลับไปเลือกแพ็กเกจ")}</button>
     <h1>{translateSystem("ชำระเงินแพ็กเกจ")}</h1><p>{paymentVilla.name} · {paymentInvoice.packageName} {" "}{translateSystem("· รวมภาษี")}</p>
     {message&&<p role="status">{message}</p>}
-    <PaymentPanel key={paymentInvoice.id} invoice={paymentInvoice} admin={false} instructions={paymentInvoice.paymentInstructions ?? store.paymentInstructions} configured={store.paymentConfigured} demo={store.demoMode} busy={busy} perform={perform}/>
+    <PaymentPanel key={paymentInvoice.id} invoice={paymentInvoice} admin={false} instructions={paymentInvoice.paymentInstructions ?? store.paymentInstructions} demo={store.demoMode} busy={busy} perform={perform}/>
   </PortalShell>
   return (
     <PortalShell phase1={phase1} role={admin ? "Admin" : "Merchant"} page={page} go={(next,item)=>{
@@ -533,7 +529,7 @@ export default function Backoffice({
       </div>}
 
       {!admin && billing && <VillaPackagePanel store={store} busy={busy} perform={perform} onAdd={()=>go("owner-add-villa")} onPayment={invoiceId=>go("owner-package",invoiceId)}/>}
-      {!phase1 && !store.freePeriod && billing && <section className="merchant-panel" id="package-payments"><h2>{admin ? translateSystem("ตรวจสอบการชำระเงิน") : translateSystem("การชำระแพ็กเกจต่อที่พัก")}</h2><p>{translateSystem("แต่ละใบแจ้งชำระระบุที่พักและแพ็กเกจของตัวเอง ราคาต่อเดือนรวมภาษี")}</p>{!store.villas.some(v => v.invoices.length > 0) && <p>{translateSystem("ยังไม่มีใบแจ้งชำระ")}</p>}{[...new Map(store.villas.flatMap(v => v.invoices).map(invoice => [invoice.id, invoice])).values()].map(invoice => <PaymentPanel key={invoice.id} invoice={invoice} admin={admin} instructions={store.demoMode ? store.paymentInstructions : (invoice.paymentInstructions ?? store.paymentInstructions)} configured={store.paymentConfigured}
+      {!phase1 && !store.freePeriod && billing && <section className="merchant-panel" id="package-payments"><h2>{admin ? translateSystem("ตรวจสอบการชำระเงิน") : translateSystem("การชำระแพ็กเกจต่อที่พัก")}</h2><p>{translateSystem("แต่ละใบแจ้งชำระระบุที่พักและแพ็กเกจของตัวเอง ราคาต่อเดือนรวมภาษี")}</p>{!store.villas.some(v => v.invoices.length > 0) && <p>{translateSystem("ยังไม่มีใบแจ้งชำระ")}</p>}{[...new Map(store.villas.flatMap(v => v.invoices).map(invoice => [invoice.id, invoice])).values()].map(invoice => <PaymentPanel key={invoice.id} invoice={invoice} admin={admin} instructions={store.demoMode ? store.paymentInstructions : (invoice.paymentInstructions ?? store.paymentInstructions)}
                       demo={store.demoMode} busy={busy} perform={perform} />)}</section>}
       {message && !editing && (
         <div className="form-message" role="status">
@@ -998,7 +994,6 @@ function PaymentPanel({
   invoice,
   admin,
   instructions,
-  configured,
   demo,
   busy,
   perform,
@@ -1006,7 +1001,6 @@ function PaymentPanel({
   invoice: Invoice
   admin: boolean
   instructions: string
-  configured: boolean
   demo: boolean
   busy: boolean
   perform: Perform

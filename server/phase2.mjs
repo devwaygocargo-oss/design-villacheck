@@ -11,7 +11,7 @@ import {publicRevision} from './public-revision.mjs';
 import {phase2ProductionReadAllowed} from './phase2-production.mjs';
 import {independentOwnerEnabled,activeOwnerGrant,independentOwnerAuthorized,bindIndependentOwnerSession,canInitializeProductionOwner} from './phase2-owner-capability.mjs';
 import {syncPhase2Reminders,currentPhase2Notices,effectiveReminderPolicy} from './phase2-reminders.mjs';
-import {assertPhase2VillaEditing,phase2VillaAccess} from './phase2-access.mjs';
+import {assertPhase2VillaEditing} from './phase2-access.mjs';
 import {canApprovePhase2} from './phase2-approvers.mjs';
 import {monthlyQuote,assertPhase2OrderTerms} from './phase2-finance.mjs';
 import {selectedPhase2Grant,selectedPhase2GrantRecord,phase2VillaGrants,grantState} from './phase2-grants.mjs';

@@ -1,5 +1,5 @@
 import {assertDemoSeedAllowed} from './production-demo-gate.mjs'
-import {createHash,randomUUID} from "node:crypto"
+import {createHash} from "node:crypto"
 import {createUser,addMonths} from "./database.mjs"
 import {seedCatalog,trustDto} from "./catalog.mjs"
 import {seedFreeDemo} from "./demo-free-seed.mjs"

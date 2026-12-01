@@ -2,14 +2,16 @@ import {carouselIntervalMs,CAROUSEL_MIN_MS,CAROUSEL_MAX_MS} from './carousel-tim
 import {audit} from './database.mjs';
 export const carouselTimingKey='cms_carousel_timing';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
+const invalidTiming=()=>fail(503,'Carousel timing configuration invalid');
 export async function readCarouselTiming(db,fallback){
  const row=await db.prepare('SELECT value FROM system_settings WHERE key=?').get(carouselTimingKey);
  return carouselTimingFromRow(row,fallback);
 }
 export function carouselTimingFromRow(row,fallback){
  if(!row)return {intervalMs:carouselIntervalMs(fallback),version:0};
- const value=JSON.parse(row.value);
- if(!Number.isInteger(value.intervalMs)||value.intervalMs<CAROUSEL_MIN_MS||value.intervalMs>CAROUSEL_MAX_MS||!Number.isSafeInteger(value.version)||value.version<1)fail(503,'Carousel timing configuration invalid');
+ let value;
+ try{value=JSON.parse(row.value)}catch{invalidTiming()}
+ if(!value||!Number.isInteger(value.intervalMs)||value.intervalMs<CAROUSEL_MIN_MS||value.intervalMs>CAROUSEL_MAX_MS||!Number.isSafeInteger(value.version)||value.version<1)invalidTiming();
  return {intervalMs:value.intervalMs,version:value.version};
 }
 export async function saveCarouselTiming(db,user,data){

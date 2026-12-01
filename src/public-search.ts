@@ -12,12 +12,20 @@ const statuses: Readonly<Record<string, string>> = {
 };
 const guestGroups = new Set(["small", "medium", "large", "unknown"]);
 
+function limitSearchText(text: string, limit: number) {
+  if (text.length <= limit) return text;
+  const last = text.charCodeAt(limit - 1);
+  const next = text.charCodeAt(limit);
+  const splitsSurrogatePair = last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+  return text.slice(0, splitsSurrogatePair ? limit - 1 : limit);
+}
+
 export function readPropertySearch(params = new URLSearchParams()): PropertySearch {
   const guests = params.get("guests") || "";
   const status = params.get("status") || "";
   return {
-    query: (params.get("q") || "").slice(0, 120),
-    province: (params.get("province") || "").slice(0, 100),
+    query: limitSearchText(params.get("q") || "", 120),
+    province: limitSearchText(params.get("province") || "", 100),
     status: Object.prototype.hasOwnProperty.call(statuses, status) ? statuses[status] : "",
     guests: guestGroups.has(guests) ? guests : "",
     sort: params.get("sort") === "name" ? "A–Z" : "ล่าสุด",
@@ -26,8 +34,8 @@ export function readPropertySearch(params = new URLSearchParams()): PropertySear
 
 export function propertySearchHref(filters: Partial<PropertySearch> = {}): string {
   const params = new URLSearchParams();
-  const query = filters.query?.trim().slice(0, 120);
-  const province = filters.province?.trim().slice(0, 100);
+  const query = limitSearchText(filters.query?.trim() || "", 120);
+  const province = limitSearchText(filters.province?.trim() || "", 100);
   const status = Object.keys(statuses).find(key=>statuses[key] === filters.status);
   if (query) params.set("q",query);
   if (province) params.set("province",province);

@@ -1,4 +1,6 @@
-const validReference = value => typeof value === "string" && /^VC-[a-z0-9-]{1,100}$/i.test(value);
+import {isVillaReference} from "./villa-reference.mjs";
+
+const validReference = value => isVillaReference(value,{caseInsensitivePrefix:true});
 
 /** @returns {{page: "verify"|"user-precheck"|"user-dashboard", item: string}} */
 export function publicLoginReturn(value) {

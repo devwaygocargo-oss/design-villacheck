@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import HomePageClient from "../../home-page-client";
 import { publicVillaHref, villaReferenceFromSlug } from "../../../src/qrReference";
 import { publicSiteOrigin } from "../../../src/site-metadata";
+import { isVillaReference } from "../../../server/villa-reference.mjs";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -32,7 +33,8 @@ const publishedVilla=cache(async function publishedVilla(reference: string) {
     let response = await fetch(endpoint, options);
     if (response.status === 307) {
       const location = response.headers.get("location");
-      if (!location || !/^\/api\/public\/qr\/VC-[a-z0-9-]{4,100}$/i.test(location)) return null;
+      const prefix="/api/public/qr/";
+      if (!location?.startsWith(prefix) || !isVillaReference(location.slice(prefix.length),{caseInsensitivePrefix:true})) return null;
       response = await fetch(new URL(location, origin), options);
     }
     if (!response.ok) return null;

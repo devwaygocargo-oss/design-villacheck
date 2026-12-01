@@ -3,7 +3,7 @@ import { cmsBusiness, monthlyValidity, paymentTemplate } from "./cms-business.mj
 import { generatePaymentQr } from "./payment-qr.mjs"
 import { getPlan } from "./catalog.mjs"
 import { randomUUID } from "node:crypto"
-import { addMonths, packages, createInvoice } from "./database.mjs"
+import { addMonths, createInvoice } from "./database.mjs"
 export async function getSubscription(db, ownerId) {
   return await db
     .prepare("SELECT * FROM subscriptions WHERE owner_id=?")

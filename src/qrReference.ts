@@ -1,3 +1,5 @@
+import {isVillaReference} from "../server/villa-reference.mjs";
+
 export function villaVerificationUrl(siteUrl: string, reference: string): string {
   const url = new URL(siteUrl)
   if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
@@ -24,7 +26,7 @@ export function qrReference(value: string): string | null {
 }
 
 function validQrReference(value: string | null): string | null {
-  return value && /^VC-[a-z0-9-]{4,100}$/i.test(value) ? value : null
+  return isVillaReference(value,{caseInsensitivePrefix:true}) ? value : null
 }
 
 export function villaReferenceFromSlug(slug: string): string | null {

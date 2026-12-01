@@ -1,13 +1,8 @@
-import EmbeddedPostgres from 'embedded-postgres';
-import {mkdtempSync,rmSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {randomBytes,createHash} from 'node:crypto';
-import {createServer} from 'node:net';
+import {disposablePostgres} from '../helpers/disposable-postgres.mjs';
+import {rmSync,mkdirSync} from 'node:fs';
 import {spawn} from 'node:child_process';
-const reserve=createServer();await new Promise(r=>reserve.listen(0,'127.0.0.1',r));const port=reserve.address().port;await new Promise(r=>reserve.close(r));
-const dir=mkdtempSync(join(tmpdir(),'vc-approval-')),password=randomBytes(24).toString('hex');
-const pg=new EmbeddedPostgres({databaseDir:join(dir,'db'),user:'postgres',password,port,persistent:false,postgresFlags:['-h','127.0.0.1'],onLog:()=>{},onError:()=>{}});
+import {writeCurrentSourceManifest} from '../helpers/current-source-manifest.mjs';
+const {dir,port,password,pg}=await disposablePostgres('vc-approval-');
 let code=0;
 try{
  await pg.initialise();await pg.start();mkdirSync('qa-evidence',{recursive:true});
@@ -16,9 +11,7 @@ try{
  const run=args=>new Promise((resolve,reject)=>{const child=spawn(process.execPath,args,{env,stdio:'inherit'});child.once('exit',c=>resolve(c??1));child.once('error',reject);});
  code=(process.argv.includes('--browser-only')||process.argv.includes('--regression-only'))?0:await run(['--test','--test-reporter=tap','qa-tests/approval-hotfix/approval.test.mjs','qa-tests/approval-hotfix/disclosure.test.mjs']);
  if(code===0&&process.argv.includes('--regression')){
-  const manifest=JSON.parse(readFileSync('qa-tests/closure/source-manifest.json'));manifest.artifact=process.cwd();
-  manifest.files=manifest.files.map(f=>({...f,sha256:createHash('sha256').update(readFileSync(f.file)).digest('hex')}));
-  writeFileSync(dir+'/current-source.json',JSON.stringify(manifest));env.VILLACHECK_SECURITY_SOURCE_MANIFEST=dir+'/current-source.json';
+  env.VILLACHECK_SECURITY_SOURCE_MANIFEST=writeCurrentSourceManifest(dir+'/current-source.json');
   code=await run(['--test','--test-concurrency=2',...['qa-tests/closure/gap-closure.test.mjs','qa-tests/owner-decisions/registry.test.mjs','qa-tests/closure/privacy-requests.test.mjs','qa-tests/closure/session-expiration.test.mjs','qa-tests/closure/villa-drafts.test.mjs','qa-tests/closure/retained-cleanup-recovery.test.mjs','qa-tests/owner-decisions/future-review-policy.test.mjs','qa-tests/owner-decisions/capability.test.mjs','qa-tests/owner-decisions/delta.test.mjs','qa-tests/closure/auth-providers.test.mjs']]);
  }
  if(code===0&&(process.argv.includes('--browser')||process.argv.includes('--browser-only')))code=await run(['qa-tests/approval-hotfix/browser.mjs',...(process.argv.includes('--baseline')?['--baseline']:[])]);

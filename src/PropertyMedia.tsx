@@ -4,7 +4,6 @@ import {youtubeVideoId} from "./youtube";
 import PropertyVideoPlayer from "./PropertyVideoPlayer";
 import {useUiLanguage,uiText} from "./uiLanguage";
 import {t as translateSystem} from "./locale"
-import {t} from "./locale"
 import {onPublicVillaRefresh} from './publicVillaRefresh'
 import MediaUploadQueue from "./MediaUploadQueue"
 import {localeTag} from "./locale"

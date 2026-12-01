@@ -1,13 +1,7 @@
-import EmbeddedPostgres from 'embedded-postgres';
-import {mkdtempSync,rmSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {randomBytes,createHash} from 'node:crypto';
-import {createServer} from 'node:net';
+import {disposablePostgres} from '../helpers/disposable-postgres.mjs';
+import {rmSync,mkdirSync} from 'node:fs';
 import {spawn} from 'node:child_process';
-const reserve=createServer();await new Promise(r=>reserve.listen(0,'127.0.0.1',r));const port=reserve.address().port;await new Promise(r=>reserve.close(r));
-const dir=mkdtempSync(join(tmpdir(),'vc-p2-')),password=randomBytes(24).toString('hex');
-const pg=new EmbeddedPostgres({databaseDir:join(dir,'db'),user:'postgres',password,port,persistent:false,postgresFlags:['-h','127.0.0.1'],onLog:()=>{},onError:()=>{}});
+const {dir,port,password,pg}=await disposablePostgres('vc-p2-');
 let code=0;
 try{
  await pg.initialise();await pg.start();mkdirSync('qa-evidence',{recursive:true});

@@ -14,9 +14,3 @@ export function stagingDemoEnvironment(env){
  for(const k of Object.keys(safe))if(!(controlled&&providerKeys.includes(k))&&(/^(SMTP_|THAIBULKSMS_|LINE_CHANNEL_|GOOGLE_CLIENT_|FACEBOOK_APP_|ADMIN_|CRON_SECRET)/.test(k)||(/^OMISE_/.test(k)&&k!=='OMISE_TEST_ENABLED')))delete safe[k];return safe;
 }
 export {requestAllowed as stagingDemoRequestAllowed} from "./staging-interactive-policy.mjs";
-function presentationRequestAllowed(method,path){
- if(method==='POST')return ['/api/auth/login','/api/auth/admin-login','/api/auth/logout','/api/auth/admin-logout'].includes(path);
- if(method!=='GET')return false;
- if(path.startsWith('/api/auth/'))return ['/api/auth/me','/api/auth/admin-me'].includes(path);
- return !path.startsWith('/api/oauth/')&&!path.startsWith('/api/admin/otp/')&&(!path.startsWith('/api/ops/')||path==='/api/ops/target-attestation');
-}

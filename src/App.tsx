@@ -8,10 +8,9 @@ import {BusinessReadinessProvider} from "./BusinessReadiness";
 import {uiText,getLocale} from "./uiLanguage";
 import {propertyCount} from "./propertyFacts";
 import {propertyName} from "./propertyNames";
-import PropertyTrust,{type TrustSummary} from "./PropertyTrust";
+import PropertyTrust from "./PropertyTrust";
 import {normalizeProvince,provinceName} from "../server/thai-provinces.mjs";
 import {publishedProvinces} from "./publishedProvinces";
-import usePublishedProvinces from "./usePublishedProvinces";
 import {localeTag} from "./uiLanguage";
 import {translateMenu} from "./menuLanguage";
 import LanguageSwitcher,{usePublicLanguage} from "./publicLanguage";
@@ -30,12 +29,9 @@ import {propertySearchHref, readPropertySearch, safePropertySearchReturn, type P
 import HomeBanner from "./HomeBanner";
 import DemoNotice from "./DemoNotice";
 import { CmsProvider, CmsBlocks, CmsHomeLayout, useCms } from "./cms";
-import { selectedPlanKey, packageIntentKey } from "./packagePlans";
 import type { Account } from "./merchantStore";
 import { api, ApiError, currentAccount, logout } from "./api";
-import VillaMap from "./VillaMap";
 import ProvinceExplorer from "./ProvinceExplorer";
-import { openSupport, supportHref } from "./support";
 import { usePageNavigation } from "./navigation";
 import { useEffect, useRef, useState } from "react";
 import type { BrowserQRCodeReader, IScannerControls } from "@zxing/browser";
@@ -89,25 +85,6 @@ type IconName =
   | "message"
   | "menu"
   | "close";
-
-const photos = [
-  "/demo/villas/villa-1.jpg",
-  "/demo/villas/villa-2.jpg",
-  "/demo/villas/villa-3.jpg",
-  "/demo/villas/villa-4.jpg",
-];
-
-const villas = [
-  { name: "Sea Sky Pool Villa", province: "ชลบุรี", guests: "12 คน", status: "ตรวจสอบข้อมูลแล้ว", updated: "18 มิ.ย. 2568", image: photos[0] },
-  { name: "Khao Yai Forest Pool", province: "นครราชสีมา", guests: "10 คน", status: "ตรวจสอบข้อมูลแล้ว", updated: "16 มิ.ย. 2568", image: photos[1] },
-  { name: "Hua Hin Blue House", province: "ประจวบคีรีขันธ์", guests: "8 คน", status: "ตรวจสอบข้อมูลแล้ว", updated: "12 มิ.ย. 2568", image: photos[2] },
-  { name: "Phuket Ocean Residence", province: "ภูเก็ต", guests: "14 คน", status: "รอตรวจสอบ", updated: "08 มิ.ย. 2568", image: photos[3] },
-  { name: "Chiang Mai Garden Villa", province: "เชียงใหม่", guests: "8 คน", status: "ตรวจสอบข้อมูลแล้ว", updated: "06 มิ.ย. 2568", image: photos[1] },
-  { name: "Krabi Cliff Pool Villa", province: "กระบี่", guests: "10 คน", status: "ตรวจสอบข้อมูลแล้ว", updated: "04 มิ.ย. 2568", image: photos[2] },
-  { name: "Samui Sunset Residence", province: "สุราษฎร์ธานี", guests: "12 คน", status: "รอตรวจสอบ", updated: "02 มิ.ย. 2568", image: photos[0] },
-];
-
-
 
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
@@ -177,10 +154,6 @@ function Header({ page, go, account, preview=false, unified=false }: { page: Pag
   };
   useEffect(() => { setMobileMenuOpen(false); }, [page]);
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === "Escape") setMobileMenuOpen(false); }; window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close); }, []);
-  const reportIssue = () => {
-    setMobileMenuOpen(false);
-    go("villa-report");
-  };
   const showHowItWorks = () => {
     setMobileMenuOpen(false);
     if (page !== "home") go("home");
@@ -202,10 +175,12 @@ function Header({ page, go, account, preview=false, unified=false }: { page: Pag
   </header>;
 }
 
-function VillaCard({ villa, href, preview = false }: { villa: typeof villas[0] & {nameEn?:string;trustSummary?:TrustSummary;guestCapacity?:number|null;premiumBanner?:boolean;demoImage?:boolean;isDemo?:boolean;approved?:boolean}; href: string; preview?: boolean }) {
+type DirectoryVilla = Omit<PublicDirectoryVilla,"updated"> & {updated:string;status:string};
+
+function VillaCard({villa,href,preview=false}: {villa:DirectoryVilla;href:string;preview?:boolean}) {
   const name=propertyName(villa,getLocale());
   return <a className="villa-card" href={href} aria-label={uiText(`ดูรายละเอียดที่พัก ${name}`)} onClick={preview ? event=>event.preventDefault() : undefined}>
-    <div className="card-image"><DemoPhoto demo={villa.demoImage} src={villa.image} alt={uiText(`ภาพ ${name}`)} />{villa.isDemo&&<Badge pending>{uiText("ข้อมูลสาธิต · ไม่ใช่ผลตรวจที่พักจริง")}</Badge>}</div>
+    <div className="card-image"><DemoPhoto demo={villa.demoImage} src={villa.photoUrl} alt={uiText(`ภาพ ${name}`)} />{villa.isDemo&&<Badge pending>{uiText("ข้อมูลสาธิต · ไม่ใช่ผลตรวจที่พักจริง")}</Badge>}</div>
     <div className="card-body">
       <h3>{name}</h3>{villa.isDemo&&<small>{uiText("ข้อมูลสาธิต · ไม่ใช่ที่พักจริงสำหรับจอง")}</small>}{!villa.isDemo && villa.premiumBanner && <small>{getLocale()==="en"?"Premium package":"แพ็กเกจ Premium"}</small>}
       <div className="villa-meta"><span><Icon name="pin" size={17} />{provinceName(villa.province,getLocale())}</span><span><Icon name="users" size={17} />{propertyCount(villa.guestCapacity,"guests",getLocale())}</span></div>
@@ -215,18 +190,7 @@ function VillaCard({ villa, href, preview = false }: { villa: typeof villas[0] &
   </a>;
 }
 
-function SearchBox({ onSearch }: { onSearch: (query: string, province: string) => void }) {
-  const provinces=usePublishedProvinces();
-  const [query, setQuery] = useState("");
-  const [province, setProvince] = useState("");
-  return <div className="search-box">
-    <label><span>{uiText("ชื่อวิลล่าหรือที่พัก")}</span><div><Icon name="search" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder={uiText("ค้นหาชื่อวิลล่า...")} /></div></label>
-    <label><span>{uiText("จังหวัด")}</span><div><Icon name="pin" /><select value={province} onChange={event => setProvince(event.target.value)}><option value="">{uiText("ทุกจังหวัด")}</option>{provinces.map(item => <option key={item} value={item}>{uiText(item)}</option>)}</select></div></label>
-    <button className="primary-button" onClick={() => onSearch(query, province)}><Icon name="search" size={18} />{uiText("ค้นหา")}</button>
-  </div>;
-}
-
-function Home({ go, onSearch }: { go: (p: Page, item?: string) => void; onSearch: (query: string, province: string) => void; onSelect: (id: string) => void }) {
+function Home({ go, onSearch }: { go: (p: Page, item?: string) => void; onSearch: (query: string, province: string) => void }) {
   const {home}=useCms();const {locale}=usePublicLanguage();const t=useCopy(),presentation=usePresentation();
   const section=(id:string)=>home.sections.find(s=>s.id===id)!;
   return <CmsHomeLayout>
@@ -276,12 +240,12 @@ function Directory({ preview = false }: { preview?: boolean }) {
     setFilters(next);
     if (!preview && window.location.pathname === "/search") window.history.replaceState(null,"",propertySearchHref(next));
   };
-  const [liveVillas,setLiveVillas]=useState<(typeof villas[number] & {qr:string;trustSummary?:TrustSummary;guestCapacity:number|null;qrStatus:string;nameEn:string;premiumBanner:boolean;createdAt:string;demoImage?:boolean;isDemo?:boolean})[]>([]);
+  const [liveVillas,setLiveVillas]=useState<DirectoryVilla[]>([]);
   const [directoryError,setDirectoryError]=useState(false);
   const [directoryLoading,setDirectoryLoading]=useState(true);
   const [directoryRefresh,setDirectoryRefresh]=useState(0);
   useEffect(()=>onPublicVillaRefresh(()=>setDirectoryRefresh(n=>n+1)),[]);
-  useEffect(()=>{let active=true;setDirectoryLoading(true);setDirectoryError(false);void api<{villas:PublicDirectoryVilla[]}>("/public/villas").then(data=>{if(active)setLiveVillas(data.villas.map(v=>({...v,approved:true,createdAt:v.updated || v.createdAt,updated:v.updated ? new Date(v.updated).toLocaleDateString(localeTag(),{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Bangkok"}) : "ยังไม่มีข้อมูลวันที่ตรวจ",guests:v.guestCapacity == null ? "ไม่ระบุ" : `${v.guestCapacity} คน`,status:({ACTIVE:"ตรวจสอบข้อมูลแล้ว",EXPIRED:"หมดอายุ",SUSPENDED:"ถูกระงับ",INACTIVE:"ปิดใช้งาน",PENDING:"รอตรวจสอบ"} as Record<string,string>)[v.qrStatus] || v.qrStatus,image:v.photoUrl})));}).catch(()=>{if(active)setDirectoryError(true);}).finally(()=>{if(active)setDirectoryLoading(false)});return()=>{active=false;};},[directoryRefresh]);
+  useEffect(()=>{let active=true;setDirectoryLoading(true);setDirectoryError(false);void api<{villas:PublicDirectoryVilla[]}>("/public/villas").then(data=>{if(active)setLiveVillas(data.villas.map(v=>({...v,createdAt:v.updated || v.createdAt,updated:v.updated ? new Date(v.updated).toLocaleDateString(localeTag(),{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Bangkok"}) : "ยังไม่มีข้อมูลวันที่ตรวจ",status:({ACTIVE:"ตรวจสอบข้อมูลแล้ว",EXPIRED:"หมดอายุ",SUSPENDED:"ถูกระงับ",INACTIVE:"ปิดใช้งาน",PENDING:"รอตรวจสอบ"} as Record<string,string>)[v.qrStatus] || v.qrStatus})));}).catch(()=>{if(active)setDirectoryError(true);}).finally(()=>{if(active)setDirectoryLoading(false)});return()=>{active=false;};},[directoryRefresh]);
   const presentation=usePresentation();
   const provinces=publishedProvinces(liveVillas,presentation.provinces);
   const filtered = [...liveVillas]
@@ -303,96 +267,6 @@ function Directory({ preview = false }: { preview?: boolean }) {
       <div className="results-head"><div><h2 ref={resultsHeading} tabIndex={-1}>{getLocale()==="en"?"Property search results":"ผลการค้นหาที่พัก"}</h2><p>{uiText("แสดง ")}{filtered.length}{uiText(" รายการ")}</p></div><select aria-label={uiText("เรียงลำดับ")} value={sort} onChange={e=>changeFilters({sort:e.target.value})}><option value="ล่าสุด">{uiText("อัปเดตล่าสุด")}</option><option value={"A–Z"}>A–Z</option></select></div>
       {directoryLoading ? <p role="status">{uiText("กำลังโหลดที่พัก…")}</p> : directoryError ? <div className="empty-results"><p role="alert">{uiText("โหลดข้อมูลที่พักไม่สำเร็จ")}</p><button className="outline-button" onClick={()=>setDirectoryRefresh(n=>n+1)}>{uiText("ลองอีกครั้ง")}</button></div> : filtered.length ? <div className="villa-grid directory-grid">{filtered.map(v => <div key={v.qr}><VillaCard villa={v} href={publicVillaHref(v.qr,v.nameEn||v.name,searchHref)} preview={preview} /></div>)}</div> : <div className="empty-results"><strong>{uiText("ไม่พบ Villa ที่ตรงกับการค้นหา")}</strong><p>{uiText("ลองเปลี่ยนคำค้นหาหรือจังหวัด")}</p><button className="outline-button" onClick={()=>changeFilters(readPropertySearch())}>{uiText("ล้างตัวกรอง")}</button></div>}
     </section>
-  </main>;
-}
-
-function TrustRow({ label, children, icon }: { label: string; children: React.ReactNode; icon: IconName }) {
-  return <div className="trust-info-row"><span><Icon name={icon} /></span><div><small>{uiText(label)}</small><strong>{children}</strong></div></div>;
-}
-
-function QrPattern() {
-  return <div className="qr-pattern" aria-label={uiText("คิวอาร์โค้ด")}>
-    {Array.from({ length: 81 }, (_, i) => <i key={i} className={([0,1,2,9,11,15,17,18,19,20,23,25,27,28,31,32,35,37,39,40,41,43,44,47,49,52,54,55,57,59,61,63,64,67,69,71,72,73,75,77,79,80].includes(i)) ? "on" : ""} />)}
-  </div>;
-}
-
-function VillaGallery() {
-  const [active, setActive] = useState(0);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
-  const touchStart = useRef(0);
-  const show = (index: number) => setActive((index + photos.length) % photos.length);
-  const onTouchStart = (event: React.TouchEvent) => { touchStart.current = event.touches[0].clientX; };
-  const onTouchEnd = (event: React.TouchEvent) => {
-    const distance = event.changedTouches[0].clientX - touchStart.current;
-    if (Math.abs(distance) > 45) show(active + (distance < 0 ? 1 : -1));
-  };
-  useEffect(() => {
-    if (!lightboxOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setLightboxOpen(false);
-      if (event.key === "ArrowLeft") show(active - 1);
-      if (event.key === "ArrowRight") show(active + 1);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [active, lightboxOpen]);
-
-  return <>
-    <div className="container gallery gallery-interactive">
-      <div className="gallery-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <button className="gallery-image-button" aria-label={uiText("เปิดภาพขนาดใหญ่")} onClick={() => setLightboxOpen(true)}><img src={photos[active]} alt={uiText(`Sea Sky Pool Villa ภาพที่ ${active + 1}`)} /></button>
-        <button className="gallery-nav previous" aria-label={uiText("ภาพก่อนหน้า")} onClick={() => show(active - 1)}>←</button><button className="gallery-nav next" aria-label={uiText("ภาพถัดไป")} onClick={() => show(active + 1)}>→</button>
-        <span className="gallery-count">{active + 1}/{photos.length}</span>
-        <div className="gallery-dots">{photos.map((photo, index) => <button key={photo} aria-label={uiText(`ไปภาพที่ ${index + 1}`)} className={active === index ? "active" : ""} onClick={() => show(index)} />)}</div>
-      </div>
-      <div className="gallery-thumbnails">{photos.slice(0, 2).map((photo, index) => <button key={photo} className={active === index ? "active" : ""} onClick={() => show(index)}><img src={photo} alt={uiText(`ภาพที่ ${index + 1}`)} /></button>)}<button className="gallery-all" onClick={() => setLightboxOpen(true)}><img src={photos[2]} alt={uiText("เปิดแกลเลอรีทั้งหมด")} /><span>{uiText("ดูทั้งหมด")}<br />{photos.length}{uiText(" รูป")}</span></button></div>
-    </div>
-    {lightboxOpen && <div className="gallery-lightbox" role="dialog" aria-modal="true" aria-label={uiText("แกลเลอรี Sea Sky Pool Villa")} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      <button className="lightbox-close" aria-label={uiText("ปิดแกลเลอรี")} onClick={() => setLightboxOpen(false)}><Icon name="close" /></button>
-      <button className="lightbox-nav previous" aria-label={uiText("ภาพก่อนหน้า")} onClick={() => show(active - 1)}>←</button>
-      <img src={photos[active]} alt={uiText(`Sea Sky Pool Villa ภาพขนาดใหญ่ที่ ${active + 1}`)} />
-      <button className="lightbox-nav next" aria-label={uiText("ภาพถัดไป")} onClick={() => show(active + 1)}>→</button>
-      <div className="lightbox-footer"><span>{active + 1}/{photos.length}</span><div>{photos.map((photo, index) => <button key={photo} aria-label={uiText(`ไปภาพที่ ${index + 1}`)} className={active === index ? "active" : ""} onClick={() => show(index)} />)}</div></div>
-    </div>}
-  </>;
-}
-
-function Detail({ go, villa }: { go: (p: Page, item?: string) => void; villa: typeof villas[number] }) {
-  if (villa.name !== villas[0].name) return <main className="page-bg"><div className="container page-hero"><button className="outline-button" onClick={() => go("directory")}>{uiText("← กลับไปค้นหา Villa")}</button><h1>{villa.name}</h1><p>{villa.province} · {villa.guests}</p><img src={villa.image} alt={villa.name} style={{ width: "100%", maxHeight: 480, objectFit: "cover", borderRadius: 24 }} /><h2>{villa.status}</h2><p>{uiText("อัปเดต ")}{villa.updated}{uiText(" · ข้อมูลที่พักสาธิต")}</p><VillaMap name={villa.name} /><button className="outline-button" onClick={() => go("villa-report")}>{uiText("แจ้งปัญหา")}</button></div></main>;
-  return <main className="detail-page">
-    <div className="container breadcrumbs"><button onClick={() => go("home")}>{uiText("หน้าหลัก")}</button><span>/</span><button onClick={() => go("directory")}>{uiText("ค้นหาวิลล่า")}</button><span>/</span><strong>Sea Sky Pool Villa</strong></div>
-    <VillaGallery />
-    <div className="container detail-grid">
-      <div className="detail-main">
-        <div className="title-block"><div><Badge>VillaCheck VERIFIED</Badge><h1>Sea Sky Pool Villa</h1><p><Icon name="pin" size={18} />{uiText("บางแสน, ชลบุรี · รองรับสูงสุด 12 คน")}</p></div><span className="trust-score"><strong>98</strong><small>{uiText("TRUST")}<br />{uiText("SCORE")}</small></span></div>
-        <div className="notice"><Icon name="shield" /><div><strong>{uiText("Verified Property · ตรวจสอบข้อมูลแล้ว")}</strong><p>{uiText("VillaCheck ตรวจสอบตัวตน ช่องทางติดต่อ และบัญชีรับเงินของเจ้าของที่พักเมื่อ 18 มิถุนายน 2568")}</p></div></div>
-        <section className="verification-ledger" aria-labelledby="verification-heading"><div className="ledger-heading"><span className="kicker">{uiText("VERIFICATION RECORD")}</span><h2 id="verification-heading">{uiText("ข้อมูลที่ตรวจสอบ")}</h2><p>{uiText("รายการสำหรับเปรียบเทียบดีไซน์")}</p></div><div className="ledger-items">{[["01", uiText("ตัวตนเจ้าของ"), uiText("เอกสารและชื่อผู้ดูแล")], ["02", uiText("ช่องทางติดต่อ"), uiText("โทรศัพท์และ LINE ทางการ")], ["03", uiText("บัญชีรับเงิน"), uiText("ชื่อผู้รับเงินตรงกับข้อมูล")]].map(([number, title, description]) => <div key={number}><span className="ledger-number">{number}</span><div><strong>{uiText(title)}</strong><small>{description}</small></div><span className="ledger-check"><Icon name="check" size={16} />{uiText("ตรวจแล้ว")}</span></div>)}</div></section>
-        <section className="detail-section"><h2>{uiText("เกี่ยวกับที่พัก")}</h2><p>{uiText("พูลวิลล่าส่วนตัวบรรยากาศสงบ ใกล้หาดบางแสน เหมาะสำหรับครอบครัวและกลุ่มเพื่อน พร้อมสระว่ายน้ำระบบเกลือ พื้นที่ปิ้งย่าง และห้องนั่งเล่นกว้างขวาง")}</p></section>
-        <section className="detail-section"><h2>{uiText("สิ่งอำนวยความสะดวก")}</h2><div className="amenities">{[["pool",uiText("สระว่ายน้ำส่วนตัว")],["bed",uiText("4 ห้องนอน")],["wifi",uiText("Wi-Fi ฟรี")],["kitchen",uiText("ห้องครัว")],["car",uiText("ที่จอดรถ 4 คัน")],["home",uiText("พื้นที่ปิ้งย่าง")]].map(a => <span key={a[1]}><Icon name={a[0] as IconName} />{a[1]}</span>)}</div></section>
-        <VillaMap name={villa.name} />
-      </div>
-      <aside className="trust-card">
-        <div className="trust-card-head"><span><Icon name="shield" size={26} /></span><div><small>VILLACHECK VERIFIED</small><h3>{uiText("ตรวจสอบข้อมูลแล้ว")}</h3></div></div>
-        <div className="status-line"><span /><div><small>{uiText("ตรวจสอบล่าสุด")}</small><strong>{uiText("18 มิถุนายน 2568")}</strong></div></div>
-        <div className="status-line future"><span /><div><small>{uiText("ตรวจสอบครั้งถัดไป")}</small><strong>{uiText("18 กันยายน 2568")}</strong></div></div>
-        <hr />
-        <h4>{uiText("ช่องทางติดต่อทางการ")}</h4>
-        <TrustRow label={uiText("โทรศัพท์")} icon="phone">08X-XXX-4289</TrustRow>
-        <TrustRow label="LINE Official" icon="mail">@seaskypoolvilla</TrustRow>
-        <hr />
-        <h4>{uiText("บัญชีรับเงินที่ตรวจสอบข้อมูลแล้ว")}</h4>
-        <div className="bank-box"><span className="bank-mark">K</span><div><small>{uiText("ธนาคารกสิกรไทย")}</small><strong>XXX-X-X4289-X</strong><p>{uiText("ชื่อบัญชี บจก. ซีสกาย วิลล่า")}</p></div><Icon name="check" /></div>
-        <div className="secure-note"><Icon name="info" size={17} />{uiText("ตรวจสอบชื่อบัญชีให้ตรงกันทุกครั้งก่อนโอน")}</div>
-        <div className="qr-side"><QrPattern /><div><strong>{uiText("สแกนเพื่อตรวจสอบ")}</strong><span>VC-TH-2025-01842</span></div></div>
-        <button className="primary-button full" onClick={() => go("scan")}><Icon name="qr" size={18} />{uiText("เปิดหน้าตรวจสอบ QR")}</button>
-        <button className="outline-button full report-button" onClick={() => go("villa-report")}><Icon name="info" size={18} />{uiText("Report Villa")}</button>
-      </aside>
-    </div>
   </main>;
 }
 
@@ -570,42 +444,6 @@ function ScanQr({ go, onVerified,preview=false }: { go: (p: Page, item?: string)
   </main>;
 }
 
-function Verify({ go, reference }: { go: (p: Page, item?: string) => void; reference: string }) {
-  const [status, setStatus] = useState<"verified" | "pending" | "expired">("verified");
-  const meta = status === "verified"
-    ? { label: "VillaCheck VERIFIED", title: "Verified Property", date: "18 กันยายน 2568" }
-    : status === "pending"
-      ? { label: "PENDING", title: "อยู่ระหว่างการตรวจสอบ", date: "—" }
-      : { label: "EXPIRED", title: "สถานะหมดอายุ", date: "18 มิถุนายน 2568" };
-  return <main className="verify-page">
-    <div className="verify-top"><div className="container"><Logo light /><button onClick={() => go("home")}><Icon name="close" />{uiText("ปิดหน้าตรวจสอบ")}</button></div></div>
-    <div className="verify-bg">
-      <div className="verify-intro"><span className="kicker light-kicker">QR VERIFICATION</span><h1>{uiText("ผลการตรวจสอบที่พัก")}</h1><p>{uiText("ข้อมูลจากระบบ VillaCheck ณ วันที่ 20 มิถุนายน 2568 เวลา 14:42 น.")}</p></div>
-      <div className={`verification-card ${status}`}>
-        <div className="verify-status">
-          <span className="status-shield"><Icon name={status === "verified" ? "shield" : "clock"} size={40} /></span>
-          <div className="verify-label">{meta.label}</div><h2>{meta.title}</h2>
-          <p>{status === "verified" ? uiText("ตรวจสอบข้อมูลที่พักและเจ้าของแล้วโดย VillaCheck") : uiText("โปรดติดต่อที่พักและตรวจสอบข้อมูลเพิ่มเติมก่อนโอน")}</p>
-        </div>
-        <div className="verify-body">
-          <div className="verified-villa"><img src={photos[0]} alt="Sea Sky Pool Villa" /><div><small>{uiText("ชื่อที่พัก")}</small><h3>Sea Sky Pool Villa</h3><p><Icon name="pin" size={16} />{uiText("บางแสน, ชลบุรี")}</p></div></div>
-          <div className="verify-details">
-            <TrustRow label="QR Reference" icon="qr">{reference}</TrustRow>
-            <TrustRow label="Verification Status" icon="shield">{uiText("ตรวจสอบข้อมูลแล้ว")}</TrustRow>
-            <TrustRow label={uiText("Official Contact")} icon="phone">08X-XXX-4289 · @seaskypoolvilla</TrustRow>
-            <TrustRow label={uiText("บัญชีรับเงินแบบ Masked")} icon="users">{uiText("กสิกรไทย · XXX-X-X4289-X")}</TrustRow>
-          </div>
-          <div className="date-grid"><div><span>{uiText("Last Checked")}</span><strong>{uiText("18 มิถุนายน 2568")}</strong></div><div><span>{uiText("Expire Date")}</span><strong>{meta.date}</strong></div></div>
-          <div className="warning-note"><Icon name="info" /><p><strong>{uiText("ก่อนโอนเงินทุกครั้ง")}</strong>{uiText(" ตรวจสอบชื่อบัญชีให้ตรงกับข้อมูลด้านบน VillaCheck ไม่มีบริการรับจองหรือรับชำระเงิน")}</p></div>
-          <button className="outline-button full" onClick={() => go("detail")}>{uiText("ดู Trust Profile ")}<Icon name="arrow" size={18} /></button>
-          <button className="text-button report-result-link" onClick={() => go("villa-report")}><Icon name="info" size={16} />{uiText("พบข้อมูลผิดปกติ? แจ้งปัญหา")}</button>
-        </div>
-      </div>
-      <div className="prototype-switch"><span>{uiText("Prototype:")}</span>{(["verified","pending","expired"] as const).map(s => <button key={s} onClick={() => setStatus(s)} className={status === s ? "active" : ""}>{s}</button>)}</div>
-    </div>
-  </main>;
-}
-
 function Footer({go,account,unified=false}:{go:(p:Page,item?:string)=>void;account:Account|null;unified?:boolean}){
  const {text}=usePublicLanguage();
  const {site}=useCms(),presentation=usePresentation(),t=useCopy();
@@ -631,7 +469,6 @@ function AppContent() {
   useEffect(()=>{if(initialQrTracked.current)return;initialQrTracked.current=true;const params=new URLSearchParams(window.location.hash.slice(1));if(params.get("page")==="verify"&&!/^\/admin(?:\/|$)/.test(window.location.pathname))trackQrScan(params.get("item")||"");},[]);
   const [page, navigate, selectedItem] = usePageNavigation<Page>();
   useEffect(()=>{markPublicScreen(page);},[page,selectedItem]);
-  const [selectedPackage, setSelectedPackage] = useState(() => sessionStorage.getItem(selectedPlanKey) || "Basic Verify");
   const [qrReference, setQrReference] = useState("");
   const [account, setAccount] = useState<Account | null>(null);
   const [accountLoaded,setAccountLoaded]=useState(false);
@@ -678,13 +515,6 @@ function AppContent() {
   }, [page, account?.role, account?.capabilities?.merchant, accountLoaded, navigate]);
   const search = (query: string, province: string) => window.location.assign(propertySearchHref({query,province}));
   const backToSearch = () => window.location.assign(safePropertySearchReturn(new URLSearchParams(window.location.search).get("from")));
-  const selectPackage = async (name: string) => {
-    setSelectedPackage(name);
-    sessionStorage.setItem(selectedPlanKey, name);
-    sessionStorage.setItem(packageIntentKey, "true");
-    try { const account = await currentAccount(); go(account.role === "merchant" || account.capabilities?.merchant ? "owner-add-villa" : "owner-auth"); }
-    catch { go("owner-auth"); }
-  };
   const showVerificationResult = (reference: string) => {
     let code = reference.trim();
     try { const url = new URL(code); code = new URLSearchParams(url.hash.slice(1)).get("item") || code; } catch { /* Raw QR reference. */ }
@@ -708,7 +538,7 @@ function AppContent() {
     page === "admin-verify" ? <PortalShell role="Admin" page={page} go={go}><MerchantVerification reference={selectedItem} go={go} adminView/></PortalShell> :
     page === "admin-audit-log" ? <PortalShell role="Admin" page={page} go={go}><AdminAuditLog/></PortalShell> :
     page === "admin-login" ? <AdminLogin go={go}/> :
-    page === "home" ? <Home go={go} onSearch={search} onSelect={selectPackage} /> :
+    page === "home" ? <Home go={go} onSearch={search} /> :
     page === "not-found" ? <main className="container"><h1>404</h1><p>{uiText("ไม่พบหน้าที่ต้องการ")}</p><button type="button" onClick={()=>go("home")}>{uiText("กลับหน้าหลัก")}</button></main> : page === "directory" ? <Directory /> :
     page === "detail" ? <MerchantVerification go={go} reference={selectedItem || qrReference} onBackToSearch={backToSearch} /> :
     page === "scan" ? <ScanQr go={go} onVerified={showVerificationResult} /> :
@@ -723,22 +553,22 @@ function AppContent() {
     page === "admin-archived-villas" ? <AdminArchivedVillas go={go}/> :
     ["admin-approved-villas","admin-subscriptions"].includes(page) ? <AdminApprovedVillas go={go}/> :
     ["admin-pending-villas","admin-owner-verification"].includes(page) ? <AdminPendingVillas go={go}/> :
-    page === "admin-cms" ? <AdminCms go={go} renderPreview={(target,reference)=><><Header page={target} go={()=>{}} account={null} preview/>{target==="directory"?<Directory preview/>:target==="scan"?<ScanQr go={()=>{}} onVerified={()=>{}} preview/>:target==="login"?<LoginPage go={()=>{}}/>:target==="owner-auth"?<LoginPage go={()=>{}} accountType="merchant"/>:target==="user-registration"?<UserRegistration go={()=>{}} reference=""/>:target==="owner-registration"?<OwnerRegistration go={()=>{}} packageName=""/>:target==="verify"?(reference?<MerchantVerification go={()=>{}} reference={reference} preview/>:<p>กรอก QR ของที่พัก แล้วกดแสดงที่พัก</p>):target==="villa-report"?<PublicReportPage onSubmit={async()=>{}}/>:<PublicInfoPage page={target} go={()=>{}}/>}<Footer go={()=>{}} account={null}/></>} renderHome={<><Header page="home" go={()=>{}} account={null} preview/><Home go={()=>{}} onSearch={()=>{}} onSelect={()=>{}}/><FooterAd/><Footer go={()=>{}} account={null}/></>}/> :
+    page === "admin-cms" ? <AdminCms go={go} renderPreview={(target,reference)=><><Header page={target} go={()=>{}} account={null} preview/>{target==="directory"?<Directory preview/>:target==="scan"?<ScanQr go={()=>{}} onVerified={()=>{}} preview/>:target==="login"?<LoginPage go={()=>{}}/>:target==="owner-auth"?<LoginPage go={()=>{}} accountType="merchant"/>:target==="user-registration"?<UserRegistration go={()=>{}} reference=""/>:target==="owner-registration"?<OwnerRegistration go={()=>{}}/>:target==="verify"?(reference?<MerchantVerification go={()=>{}} reference={reference} preview/>:<p>กรอก QR ของที่พัก แล้วกดแสดงที่พัก</p>):target==="villa-report"?<PublicReportPage onSubmit={async()=>{}}/>:<PublicInfoPage page={target} go={()=>{}}/>}<Footer go={()=>{}} account={null}/></>} renderHome={<><Header page="home" go={()=>{}} account={null} preview/><Home go={()=>{}} onSearch={()=>{}}/><FooterAd/><Footer go={()=>{}} account={null}/></>}/> :
     ["admin-packages","admin-leads","admin-settings","admin-advertising","admin-reviews"].includes(page) ? <AdminBusiness page={page} go={go} /> :
     ["admin-users","admin-owners"].includes(page) ? <AdminAccounts role={page === "admin-users" ? "user" : "merchant"} go={go}/> :
     page === "user-profile" ? <UserProfile go={go}/> :
     page === "user-precheck" ? guestPrecheck ? <GuestPrecheck key={selectedItem} go={go} item={selectedItem}/> : <RegistryPrecheck go={go} item={selectedItem}/> :
     ["admin-tickets","admin-owners","admin-checks","admin-reports","admin-qr","owner-analytics","owner-reports"].includes(page) || page.startsWith("user-") ? <OperationsPortal page={page} go={go} item={selectedItem} /> :
     page === "login" ? <LoginPage reference={selectedItem} go={go} onAuthenticated={role => setUserLoggedIn(role === "User")} /> :
-    page === "owner-auth" ? <OwnerPackageAuth go={go} packageName={selectedPackage} onOwnerLogin={() => {}} /> :
+    page === "owner-auth" ? <OwnerPackageAuth go={go} /> :
     page === "owner-information" || page === "owner-profile" ? <MerchantProfile page={page} go={go} /> :
-    page === "owner-registration" ? <OwnerRegistration go={go} packageName={selectedPackage} /> :
-    page === "owner-onboarding-villa" ? <Backoffice page={page} go={go} initialPackage={selectedPackage} initialItem={selectedItem} /> :
+    page === "owner-registration" ? <OwnerRegistration go={go} /> :
+    page === "owner-onboarding-villa" ? <Backoffice page={page} go={go} initialItem={selectedItem} /> :
     page === "owner-select-villa" ? <Backoffice page="owner-villas" go={go} /> :
     page === "package-confirmation" ? <Backoffice page="owner-package" go={go} /> :
     page === "package-request-pending" ? <Backoffice page="owner-package" go={go} /> :
-    isOwnerPage ? <Backoffice page={page} go={go} initialPackage={selectedPackage} initialItem={selectedItem} /> :
-    isAdminPage ? <Backoffice page={page} go={go} initialPackage={selectedPackage} initialItem={selectedItem} /> :
+    isOwnerPage ? <Backoffice page={page} go={go} initialItem={selectedItem} /> :
+    isAdminPage ? <Backoffice page={page} go={go} initialItem={selectedItem} /> :
     <UserPages page={page} go={go} reports={[]} selectedReference={selectedItem} />;
   const cmsRole=isOwnerPage?"Merchant":isUserPage&&page!=="user-registration"?"User":null;
   const cmsContent=cmsRole?<PortalShell role={cmsRole} page={page} go={go}>{content}</PortalShell>:content;

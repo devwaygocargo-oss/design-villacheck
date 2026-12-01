@@ -1,3 +1,4 @@
+import {authorizeFixtureFinance} from '../phase2/finance-fixture.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {registryPrecheckFixture,registeredAccount,privatePhone} from '../closure/helpers/registry-precheck-fixture.mjs';
 test('Public QR never discloses bank/contact values across viewer roles or portal hints; private routes retain independent authorization',async t=>{
@@ -7,6 +8,10 @@ test('Public QR never discloses bank/contact values across viewer roles or porta
  }
  const full=(await f.expect('/user/precheck/registry?qr='+qr,undefined,user)).body;assert.equal(full.bank.accountNumber,registeredAccount);assert.equal(full.contact.phone,privatePhone);
  await f.expect('/admin/qr-verification/'+qr,undefined,user,403);await f.expect('/admin/qr-verification/'+qr,undefined,merchant,403);await f.expect('/admin/qr-verification/'+qr,undefined,undefined,401);
+ const staff=(await f.expect('/admin/qr-verification/'+qr,undefined,admin)).body;
+ assert.equal(staff.locked,true);
+ assert(!JSON.stringify(staff).includes(registeredAccount));
+ await authorizeFixtureFinance(f.db,f.admin);
  const internal=(await f.expect('/admin/qr-verification/'+qr,undefined,admin)).body;assert.equal(internal.locked,false);assert.equal(internal.accountNumber,registeredAccount);assert.equal(internal.phone,privatePhone);
  assert.equal((await f.db.prepare("SELECT count(*)::int n FROM audits WHERE action='registry.authenticated_disclosure'").get()).n,0);
 });

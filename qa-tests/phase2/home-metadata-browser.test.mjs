@@ -1,0 +1,149 @@
+// Run from the repository root after building Next: node --test qa-tests/phase2/home-metadata-browser.test.mjs
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
+import { test } from 'node:test';
+import { chromium } from '../../tools/qa/node_modules/playwright-core/index.mjs';
+import { cmsDefaults } from '../../server/cms-defaults.mjs';
+
+const homeTitle = 'VillaCheck | เช็กข้อมูลพูลวิลล่าก่อนโอนมัดจำ';
+const homeDescription = 'เช็กข้อมูลพูลวิลล่า ช่องทางจอง และชื่อผู้รับเงินก่อนโอนมัดจำกับ VillaCheck ผ่านโปรไฟล์และ Trust QR เจ้าของพูลวิลล่าทดลองใช้งานฟรี 90 วัน';
+const cmsName = 'Synthetic CMS alternate site name';
+const home = '/#page=home';
+const routes = ['/#page=scan', '/#page=contact', '/#page=privacy', '/search'];
+
+async function startBuiltApp(t) {
+  assert.ok(existsSync('.next/BUILD_ID'), 'Build the candidate first');
+  const reserve = createServer();
+  reserve.listen(0, '127.0.0.1');
+  await once(reserve, 'listening');
+  const {port} = reserve.address();
+  await new Promise((resolve, reject) => reserve.close(error => error ? reject(error) : resolve()));
+  const origin = 'http://127.0.0.1:' + port;
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    /^(path|systemroot|windir|temp|tmp|tmpdir)$/i.test(key)));
+  const child = spawn(process.execPath, [
+    'node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(port),
+  ], {
+    env: {...env, APP_ENV: 'test', NEXT_TELEMETRY_DISABLED: '1'},
+    stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+  });
+  let error = '', log = '';
+  child.on('error', value => { error = value.message; });
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { log = (log + chunk).slice(-3000); });
+  t.after(async () => {
+    if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
+    const stopped = once(child, 'exit');
+    child.kill();
+    await stopped;
+  });
+  for (let attempt = 0; attempt < 80 && child.exitCode === null && !error; attempt++) {
+    try { if ((await fetch(origin, {signal: AbortSignal.timeout(500)})).ok) return origin; } catch {}
+    await delay(200);
+  }
+  assert.fail('Candidate did not start on loopback\n' + (error || log));
+}
+
+async function publicMocks(context, origin, cmsGate) {
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort('blockedbyclient');
+    if (!url.pathname.startsWith('/api/')) return route.continue();
+    switch (url.pathname) {
+      case '/api/public/cms':
+        await cmsGate;
+        return route.fulfill({json: {
+          revision: 1,
+          content: {...cmsDefaults, site: {...cmsDefaults.site, name: cmsName, description: 'Alternate CMS description'}},
+        }});
+      case '/api/public/villas': return route.fulfill({json: {villas: []}});
+      case '/api/public/advertisements': return route.fulfill({json: {advertisements: []}});
+      case '/api/config': return route.fulfill({json: {}});
+      default: return route.fulfill({status: 401, json: {error: 'Synthetic guest'}});
+    }
+  });
+}
+
+async function assertHomeMetadata(page, step) {
+  const actual = await page.evaluate(() => {
+    const content = selector => [...document.querySelectorAll(selector)].map(node => node.content);
+    return {
+      title: document.title,
+      titleNodes: [...document.querySelectorAll('title')].map(node => node.textContent),
+      description: content('meta[name="description"]'),
+      openGraph: content('meta[property="og:title"]'),
+      twitter: content('meta[name="twitter:title"]'),
+    };
+  });
+  assert.deepEqual(actual, {
+    title: homeTitle, titleNodes: [homeTitle], description: [homeDescription],
+    openGraph: [homeTitle], twitter: [homeTitle],
+  }, step);
+}
+
+async function assertRoute(page, origin, to, step) {
+  await page.waitForURL(origin + to);
+  const isHome = to === '/' || to === home;
+  await page.locator('.home-discovery').waitFor({state: isHome ? 'visible' : 'detached'});
+  await page.locator('.footer-bottom').getByText(cmsName, {exact: false}).waitFor();
+  // Let the application effects and title observers flush after the intended content renders.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  if (isHome) await assertHomeMetadata(page, step);
+  else assert.notEqual(await page.title(), homeTitle, step + ' retained the home title');
+}
+
+test('built homepage preserves its exact metadata through CMS hydration and browser history', {timeout: 120_000}, async t => {
+  const origin = await startBuiltApp(t);
+  const browser = await chromium.launch({channel: 'chrome', headless: true});
+  t.after(() => browser.close());
+  const serverOnly = await browser.newContext({javaScriptEnabled: false});
+  try {
+    await publicMocks(serverOnly, origin, Promise.resolve());
+    const page = await serverOnly.newPage();
+    await page.goto(origin);
+    await assertHomeMetadata(page, 'initial HTML before client code');
+  } finally {
+    await serverOnly.close();
+  }
+
+  for (const [seed, viewport] of [{width: 1280, height: 900}, {width: 390, height: 844}].entries()) {
+    await t.test(viewport.width + 'px generated visits, Back and Forward', async () => {
+      let publish;
+      const publication = new Promise(resolve => { publish = resolve; });
+      const context = await browser.newContext({viewport, reducedMotion: 'reduce'});
+      try {
+        await publicMocks(context, origin, publication);
+        const page = await context.newPage();
+        await page.goto(origin);
+        await page.locator('header.header .home-logo-link').waitFor();
+        await assertHomeMetadata(page, 'hydrated before CMS response');
+        publish();
+        await assertRoute(page, origin, '/', 'hydrated with a different CMS title and description');
+
+        const destinations = routes.map((_, index) => routes[(index + seed * 3) % routes.length]);
+        const history = ['/', ...destinations.flatMap(route => [route, home])];
+        for (const to of destinations) {
+          if (to === '/#page=scan') await page.locator('header .nav-qr-button').click();
+          else await page.goto(origin + to);
+          await assertRoute(page, origin, to, 'visit ' + to);
+          await page.locator('header.header .home-logo-link').click();
+          await assertRoute(page, origin, home, 'home from ' + to);
+        }
+        for (const to of history.slice(0, -1).reverse()) {
+          await page.goBack({waitUntil: 'domcontentloaded'});
+          await assertRoute(page, origin, to, 'Back to ' + to);
+        }
+        for (const to of history.slice(1)) {
+          await page.goForward({waitUntil: 'domcontentloaded'});
+          await assertRoute(page, origin, to, 'Forward to ' + to);
+        }
+      } finally {
+        publish();
+        await context.close();
+      }
+    });
+  }
+});

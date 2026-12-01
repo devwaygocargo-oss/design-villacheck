@@ -7,7 +7,6 @@ import LanguageSwitcher,{usePublicLanguage} from "./publicLanguage";
 import {translateMenu} from "./menuLanguage";
 import {thaiUi} from "./thaiUi"
 import PasswordRecovery from "./PasswordRecovery"
-import PasswordRegistration from "./PasswordRegistration"
 import HomeLogoLink from "./HomeLogoLink";
 import AdminApprovalNotice from "./AdminApprovalNotice";
 import { CmsPublicPage,useCopy } from "./cms";
@@ -15,12 +14,10 @@ import OtpLogin from "./OtpLogin";
 import {oauthErrors} from "./authMessages";
 import {publicLoginReturn} from "../server/public-login-return.mjs";
 import type {Account} from "./merchantStore";
-import ContactLead from "./ContactLead";
 import PublicMedia from "./PublicMedia";
-import { usePackages, packageIntentKey } from "./packagePlans";
+import { packageIntentKey } from "./packagePlans";
 import { SocialLogin } from "./UserAccounts";
 import { api, authenticate, currentAccount, logout, ApiError } from "./api";
-import { openSupport } from "./support";
 import { createContext, useContext, useEffect, useId, useState } from "react";
 
 export type Page = "admin-audit-log" | "user-membership" | "owner-membership" | "admin-membership" | "business-owner-workspace" | "not-found"
@@ -209,50 +206,14 @@ export function LoginPage({ go, onAuthenticated, reference = "", accountType="us
   </main>;
 }
 
-export function OwnerPackageAuth({ go }: { go: Go; packageName: string; onOwnerLogin: () => void }) {
+export function OwnerPackageAuth({ go }: { go: Go }) {
   return <LoginPage go={go} accountType="merchant"/>;
 }
 
-export function OwnerRegistration({ go }: { go: Go; packageName: string }) {
+export function OwnerRegistration({ go }: { go: Go }) {
   const t=useCopy();
   const [unified,setUnified]=useState(false);useEffect(()=>{void api<{unifiedAuthEnabled?:boolean}>("/config").then(c=>setUnified(c.unifiedAuthEnabled===true)).catch(()=>{});},[]);
   return <FlowPage onHome={()=>go("home")} kicker="MERCHANT REGISTRATION" title={t("registration.merchantTitle")} subtitle={unified?uiText("สมัคร Merchant หลังเข้าสู่ระบบ เพิ่มที่พักภายหลังได้"):uiText("merchant.application.open")} onBack={()=>go("owner-auth")}><PublicMerchantRegistration onBack={()=>go("owner-auth")} onRegistered={account=>{if(account.role==="merchant")go("owner-dashboard");}}/></FlowPage>;
-}
-
-export function OwnerOnboardingVilla({ go, onVillaAdded }: { go: Go; onVillaAdded: (name: string) => void }) {
-  const [name, setName] = useState("");
-  const [province, setProvince] = useState("ชลบุรี");
-  return <FlowPage onHome={()=>go("home")} kicker="ADD VILLA" title={uiText("เพิ่ม Villa แรกของคุณ")} subtitle={uiText("ข้อมูลนี้จะถูกส่งพร้อมคำขอแพ็กเกจ")} onBack={() => go("owner-information")}>
-    <div className="form-stack"><label><span>{uiText("ชื่อ Villa")}</span><input value={name} onChange={event => setName(event.target.value)} placeholder={uiText("ชื่อที่พัก")} /></label><label><span>{uiText("จังหวัด")}</span><select value={province} onChange={event => setProvince(event.target.value)}>{["ชลบุรี","ประจวบคีรีขันธ์","นครราชสีมา","ภูเก็ต","เชียงใหม่","กระบี่","สุราษฎร์ธานี"].map(item => <option key={item} value={item}>{uiText(item)}</option>)}</select></label><button className="primary-button full" disabled={!name} onClick={() => { onVillaAdded(name); go("package-confirmation"); }}>{uiText("บันทึก Villa และดำเนินการต่อ")}</button></div>
-  </FlowPage>;
-}
-
-export function PackageConfirmation({ go, packageName, villaName, onConfirm }: { go: Go; packageName: string; villaName: string; onConfirm: () => void }) {
-  const {plans} = usePackages();
-  const selectedPackage = plans.find(p=>p.id === packageName || p.name === packageName);
-  if(!selectedPackage)return <FlowPage onHome={()=>go("home")} kicker="PACKAGE" title={uiText("กำลังโหลดแพ็กเกจ")} subtitle="" onBack={()=>go("pricing")}><p>{uiText("กรุณาเลือกแพ็กเกจที่เปิดใช้งาน")}</p></FlowPage>;
-  return <FlowPage onHome={()=>go("home")} kicker="PACKAGE CONFIRMATION" title={uiText("ยืนยันแพ็กเกจ")} subtitle={uiText("ตรวจสอบรายละเอียดก่อนส่งคำขอ · ยังไม่มี Payment System")} onBack={() => go("pricing")}>
-    <div className="confirmation-box package-confirmation">
-      <div><span>{uiText("Package ที่เลือก")}</span><strong>{packageName}</strong><b>{selectedPackage.amount / 100} THB</b></div>
-      <div><span>{uiText("Villa ที่เลือก")}</span><strong>{villaName || uiText("ยังไม่ได้เลือก Villa")}</strong><button className="text-button" onClick={() => go("owner-select-villa")}>{villaName ? uiText("เปลี่ยน Villa") : "Select Villa"} →</button></div>
-      <div><span>{uiText("Features")}</span><ul>{selectedPackage.features.map(feature => <li key={feature}>✓ {uiText(feature)}</li>)}</ul></div>
-      <p>{uiText("ไม่มีการเรียกเก็บเงินใน Prototype ทีมงานจะตรวจสอบและติดต่อกลับหลังอนุมัติคำขอ")}</p>
-    </div>
-    <button className="primary-button full" disabled={!villaName} onClick={onConfirm}>{uiText("ยืนยันแพ็กเกจ")}</button>
-  </FlowPage>;
-}
-
-export function OwnerSelectVilla({ go, onSelect }: { go: Go; onSelect: (villa: string) => void }) {
-  return <FlowPage onHome={()=>go("home")} kicker="SELECT VILLA" title={uiText("เลือก Villa สำหรับแพ็กเกจ")} subtitle={uiText("เลือกที่พักที่ต้องการใช้แพ็กเกจนี้")} onBack={() => go("package-confirmation")}>
-    <div className="villa-choice"><button onClick={() => { onSelect("Sea Sky Pool Villa"); go("package-confirmation"); }}><span>Sea Sky Pool Villa</span><small>{uiText("ชลบุรี · VillaCheck VERIFIED")}</small></button><button onClick={() => { onSelect("Hua Hin Blue House"); go("package-confirmation"); }}><span>Hua Hin Blue House</span><small>{uiText("ประจวบคีรีขันธ์ · Pending")}</small></button></div>
-  </FlowPage>;
-}
-
-export function PackageRequestPending({ go, packageName }: { go: Go; packageName: string }) {
-  return <FlowPage onHome={()=>go("home")} kicker="REQUEST SUBMITTED" title={uiText("ส่งคำขอแพ็กเกจเรียบร้อยแล้ว")} subtitle={uiText("ทีมงาน VillaCheck จะตรวจสอบข้อมูลก่อนเปิดใช้งาน")} onBack={() => go("package-confirmation")}>
-    <div className="state-panel"><StatusBadge status="Pending" /><h2>{uiText("รอดำเนินการ / Pending")}</h2><p>{packageName}{uiText(" · ไม่มีการชำระเงินในขั้นตอนนี้")}</p></div>
-    <button className="primary-button full" onClick={() => go("owner-dashboard")}>{uiText("ไป Merchant Dashboard")}</button>
-  </FlowPage>;
 }
 
 function FlowPage({ kicker, title, subtitle, onBack, onHome, children }: { kicker: string; title: string; subtitle: string; onBack: () => void; onHome: () => void; children: React.ReactNode }) {
@@ -329,72 +290,8 @@ function Metric({ label, value, note }: { label: string; value: string; note: st
   return <div className="metric-card"><span>{uiText(label)}</span><strong>{value}</strong><small>{note}</small></div>;
 }
 
-export function OwnerPages({ page, go, packageName, packageStatus, setPackageName, onPackageChange }: { page: Page; go: Go; packageName: string; packageStatus: string; setPackageName: (name: string) => void; onPackageChange: () => void }) {
-  if (page === "owner-dashboard") return <PortalShell role="Merchant" page={page} go={go}>
-    <PortalHead title={uiText("Merchant Dashboard")} subtitle={uiText("ภาพรวม Sea Sky Pool Villa")} action={<button className="primary-button" onClick={() => go("owner-add-villa")}>{uiText("+ Add Villa")}</button>} />
-    <div className="package-strip"><span>{uiText("แพ็กเกจปัจจุบัน")}</span><strong>{packageName}</strong><StatusBadge status={packageStatus.includes("Pending") ? "Pending" : "Verified"} /><small>{packageStatus}</small><button onClick={() => go("owner-package")}>{uiText("เปลี่ยน Package")}</button></div>
-    <div className="metric-grid"><Metric label="Villas" value="1" note="1 Verified" /><Metric label="QR Scans" value="248" note={uiText("+18% เดือนนี้")} /><Metric label="Checks" value="91" note="Success 88" /><Metric label="Reports" value="2" note="Pending 1" /></div>
-    <div className="portal-grid"><ActionCard title={uiText("จัดการ Villa")} text={uiText("ดูรายละเอียด แก้ไข และสถานะ")} action="เปิด Villas" onClick={() => go("owner-villas")} /><ActionCard title="Verification QR" text={uiText("เปิดหน้าสแกนและผลตรวจสอบ")} action="เปิด QR" onClick={() => go("scan")} /><ActionCard title={uiText("Analytics")} text={uiText("ดูสถิติการเข้าชม")} action="ดู Analytics" onClick={() => go("owner-analytics")} /></div>
-  </PortalShell>;
-
-  if (page === "owner-villas") return <PortalShell role="Merchant" page={page} go={go}><PortalHead title="Villas" subtitle={uiText("จัดการที่พักทั้งหมด")} action={<button className="primary-button" onClick={() => go("owner-add-villa")}>{uiText("+ Add Villa")}</button>} /><DataRow title="Sea Sky Pool Villa" detail="บางแสน, ชลบุรี" status="Verified" action="ดูรายละเอียด" onClick={() => go("owner-villa-detail")} /></PortalShell>;
-  if (page === "owner-villa-detail") return <PortalShell role="Merchant" page="owner-villas" go={go}><PortalHead title="Sea Sky Pool Villa" subtitle="Villa Detail · VC-TH-2025-01842" action={<button className="primary-button" onClick={() => go("owner-villa-edit")}>{uiText("Edit")}</button>} /><DetailPanel /><button className="outline-button" onClick={() => go("verify")}>{uiText("เปิด Verification Page")}</button></PortalShell>;
-  if (page === "owner-villa-edit") return <PortalShell role="Merchant" page="owner-villas" go={go}><PortalHead title="Edit Villa" subtitle={uiText("แก้ไขข้อมูลที่พัก")} /><VillaForm submitLabel="บันทึกการแก้ไข" onSubmit={() => go("owner-villa-detail")} /></PortalShell>;
-  if (page === "owner-add-villa") return <PortalShell role="Merchant" page={page} go={go}><PortalHead title="Add Villa" subtitle={uiText("กรอกข้อมูลที่พักเพื่อส่งตรวจสอบ")} /><VillaForm submitLabel="Preview" onSubmit={() => go("owner-preview")} /></PortalShell>;
-  if (page === "owner-preview") return <PortalShell role="Merchant" page="owner-add-villa" go={go}><PortalHead title="Preview Villa" subtitle={uiText("ตรวจสอบข้อมูลก่อน Submit")} /><DetailPanel /><div className="button-row"><button className="outline-button" onClick={() => go("owner-add-villa")}>{uiText("กลับไปแก้ไข")}</button><button className="primary-button" onClick={() => go("owner-pending")}>{uiText("Submit")}</button></div></PortalShell>;
-  if (page === "owner-pending") return <PortalShell role="Merchant" page="owner-villas" go={go}><PortalHead title="Pending Review" subtitle={uiText("ส่งข้อมูลเข้าระบบสำเร็จ")} /><StatePanel status="Pending" title={uiText("กำลังรอ Admin ตรวจสอบ")} /><button className="primary-button" onClick={() => go("owner-villas")}>{uiText("กลับไปหน้า Villas")}</button></PortalShell>;
-  if (page === "owner-analytics") return <PortalShell role="Merchant" page={page} go={go}><PortalHead title={uiText("Analytics")} subtitle={uiText("ข้อมูลสาธิต 30 วันล่าสุด")} /><div className="metric-grid"><Metric label="Profile Views" value="1,248" note="+14%" /><Metric label="QR Scans" value="248" note="+18%" /><Metric label="Contact Clicks" value="93" note="+7%" /></div><div className="chart-demo">{[42,68,51,82,60,91,75].map((_, index) => <i key={index} className={`chart-bar-${index + 1}`} />)}</div></PortalShell>;
-  if (page === "owner-reports") return <PortalShell role="Merchant" page={page} go={go}><PortalHead title="Reports" subtitle={uiText("รายการแจ้งปัญหาที่เกี่ยวข้องกับที่พัก")} /><DataRow title="REP-1048" detail="ผู้ใช้แจ้งข้อมูลบัญชีไม่ตรง" status="Pending" action="รับทราบ" onClick={() => window.alert(uiText("บันทึกการรับทราบรายงานแล้ว"))} /><DataRow title="REP-1022" detail="ข้อมูลติดต่อได้รับการแก้ไขแล้ว" status="Verified" action="ดูรายละเอียด" onClick={() => window.alert(uiText("รายงาน REP-1022: ดำเนินการสำเร็จ"))} /></PortalShell>;
-  return <PortalShell role="Merchant" page="owner-package" go={go}><PortalHead title="Package" subtitle={uiText(`แพ็กเกจปัจจุบัน: ${packageName} · ${packageStatus}`)} /><PackagePicker selected={packageName} onSelect={name => { setPackageName(name); onPackageChange(); window.alert(uiText(`ส่งคำขอเปลี่ยนแพ็กเกจเป็น ${name} แล้ว`)); }} /></PortalShell>;
-}
-
-function VillaForm({ submitLabel, onSubmit }: { submitLabel: string; onSubmit: () => void }) {
-  const [name, setName] = useState("Sea Sky Pool Villa");
-  const [province, setProvince] = useState("ชลบุรี");
-  const [contact, setContact] = useState("08X-XXX-4289");
-  return <div className="portal-form">
-    <label><span>{uiText("ชื่อ Villa")}</span><input value={name} onChange={event => setName(event.target.value)} /></label>
-    <label><span>{uiText("จังหวัด")}</span><select value={province} onChange={event => setProvince(event.target.value)}>{["ชลบุรี","ประจวบคีรีขันธ์","นครราชสีมา","ภูเก็ต","เชียงใหม่","กระบี่","สุราษฎร์ธานี"].map(item => <option key={item} value={item}>{uiText(item)}</option>)}</select></label>
-    <label><span>{uiText("Official Contact")}</span><input value={contact} onChange={event => setContact(event.target.value)} /></label>
-    <label><span>{uiText("รายละเอียด")}</span><textarea defaultValue="พูลวิลล่าส่วนตัว พร้อมสระว่ายน้ำและพื้นที่สำหรับครอบครัว" /></label>
-    <button className="primary-button" onClick={onSubmit} disabled={!name || !contact}>{submitLabel}</button>
-  </div>;
-}
-
 function DetailPanel() {
   return <div className="detail-panel"><div><span>{uiText("ชื่อที่พัก")}</span><strong>Sea Sky Pool Villa</strong></div><div><span>{uiText("จังหวัด")}</span><strong>{uiText("ชลบุรี")}</strong></div><div><span>{uiText("Official Contact")}</span><strong>08X-XXX-4289</strong></div><div><span>{uiText("Status")}</span><StatusBadge status="Verified" /></div></div>;
-}
-
-function PackagePicker({ selected, onSelect }: { selected: string; onSelect: (name: string) => void }) {
-  const {plans}=usePackages();
-  return <div className="package-picker">{plans.map(p=>p.name).map(name => <button key={name} className={selected === name ? "active" : ""} onClick={() => onSelect(name)}><span>{name}</span><small>{selected === name ? uiText("แพ็กเกจปัจจุบัน") : uiText("เลือกแพ็กเกจ")}</small></button>)}</div>;
-}
-
-export function AdminPages({ page, go, villaStatus, setVillaStatus }: { page: Page; go: Go; villaStatus: Status; setVillaStatus: (status: Status) => void }) {
-  if (page === "admin-dashboard") return <PortalShell role="Admin" page={page} go={go}><PortalHead title={uiText("Admin Dashboard")} subtitle={uiText("ภาพรวมระบบ VillaCheck")} /><div className="metric-grid"><Metric label="Pending Villas" value="4" note={uiText("รอตรวจสอบ")} /><Metric label="Merchants" value="128" note="Active 123" /><Metric label="Checks" value="2,481" note={uiText("เดือนนี้")} /><Metric label="Reports" value="12" note="Open 3" /></div><ActionCard title="Pending Villa" text={uiText("Sea Sky Pool Villa รอการตรวจสอบ")} action="Review" onClick={() => go("admin-pending-villas")} /><StateGallery /></PortalShell>;
-  const configs: Partial<Record<Page, [string,string]>> = {
-    "admin-owners": ["Merchants", "บัญชีเจ้าของที่พักและสถานะการใช้งาน"],
-    "admin-villas": ["Villas", "รายการ Villa และสถานะล่าสุด"],
-    "admin-checks": ["Checks", "ประวัติการตรวจสอบก่อนโอน"],
-    "admin-reports": ["Reports", "รายงานปัญหาจากผู้ใช้งาน"],
-    "admin-qr": ["QR", "QR Reference และสถานะ"],
-    "admin-packages": ["Packages", "แพ็กเกจที่ Merchant ใช้งาน"],
-  };
-  const [title, subtitle] = configs[page] ?? ["Admin", "จัดการระบบ"];
-  return <PortalShell role="Admin" page={page} go={go}><PortalHead title={uiText(title)} subtitle={subtitle} />
-    {page === "admin-owners" && <><DataRow title="Sea Sky Co., Ltd." detail="owner@villacheck.test" status="Verified" action="เปิด Merchant" onClick={() => window.alert(uiText("Merchant: Sea Sky Co., Ltd."))} /><DataRow title="North Stay Group" detail="สถานะถูกระงับชั่วคราว" status="Suspended" action="ตรวจสอบ" onClick={() => window.alert(uiText("บัญชี Suspended"))} /></>}
-    {page === "admin-villas" && <DataRow title="Sea Sky Pool Villa" detail="VC-TH-2025-01842" status={villaStatus} action="Review" onClick={() => go("admin-pending-villas")} />}
-    {page === "admin-checks" && <DataRow title="CHK-2081" detail="Sea Sky Pool Villa · Success" status="Verified" action="ดู Check" onClick={() => window.alert(uiText("CHK-2081 · Verification Success · Sea Sky Pool Villa"))} />}
-    {page === "admin-reports" && <DataRow title="REP-1048" detail="ข้อมูลบัญชีไม่ตรง" status="Pending" action="เปิด Report" onClick={() => window.alert(uiText("REP-1048 · อยู่ระหว่างตรวจสอบข้อมูลบัญชี"))} />}
-    {page === "admin-qr" && <><DataRow title="VC-TH-2025-01842" detail="Sea Sky Pool Villa" status="Verified" action="Verification Page" onClick={() => go("verify")} /><DataRow title="VC-TH-2024-00991" detail="QR หมดอายุ" status="Expired" action="ดูรายละเอียด" onClick={() => window.alert(uiText("QR นี้หมดอายุแล้ว"))} /></>}
-    {page === "admin-packages" && <PackagePicker selected="Trust Pro" onSelect={name => window.alert(uiText(`เปิดรายละเอียด ${name}`))} />}
-  </PortalShell>;
-}
-
-function StateGallery() {
-  const [state, setState] = useState("Loading");
-  const states = ["Loading","Empty","Success","Error","Pending","Verified","Rejected","Suspended","Expired"];
-  return <div className="state-gallery"><strong>{uiText("Interaction States")}</strong><div>{states.map(item => <button key={item} className={state === item ? "active" : ""} onClick={() => setState(item)}>{item}</button>)}</div><p>{state === "Loading" ? uiText("กำลังโหลดข้อมูล...") : state === "Empty" ? uiText("ยังไม่มีข้อมูลในรายการนี้") : uiText(`สถานะ ${state}`)}</p></div>;
 }
 
 export function UserPages({ page, go, reports, selectedReference }: { page: Page; go: Go; reports: UserReport[]; selectedReference?: string }) {

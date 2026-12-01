@@ -1,6 +1,6 @@
 import PhoneVerification from "./PhoneVerification";
 import {t as translateSystem} from "./locale"
-import {t,localeTag} from "./locale"
+import {localeTag} from "./locale"
 import MerchantReceivingBank from './MerchantReceivingBank'
 import AccountPrivacy from "./AccountPrivacy"
 import AccountSecurity from "./AccountSecurity"
