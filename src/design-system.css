@@ -1,6 +1,16 @@
 /* Shared visual tokens. Brand blue/cyan and semantic status colors are intentional. */
 :root {
-  --font-ui: var(--font-line-seed), Tahoma, Arial, sans-serif;
+  --ci-navy: #0B1F3A;
+  --ci-blue: #2563FF;
+  --ci-cyan: #00B6FF;
+  --ci-ice: #EAF6FF;
+  --ci-yellow: #FFD54D;
+  --ci-paper: #F7F8FC;
+  --ci-link: #224FBE;
+  --ci-muted: #435671;
+  --ci-border: #C7D6E7;
+  --ci-field-border: #71849B;
+  --font-ui: "Montserrat", var(--font-line-seed), Tahoma, Arial, sans-serif;
   --action: #0b2d5b;
   --action-hover: #123e7a;
   --text-primary: #171717;
@@ -265,3 +275,79 @@ textarea:not(.standalone-field) {
   .villa-create-steps li span { width: 25px; }
   .villa-create-actions .primary-button { flex: 1 0 100%; margin-inline-start: 0; }
 }
+
+/* Application chrome and task surfaces share the CI palette. Campaign artwork has its own palette. */
+:where(.header, .public-footer, .home-shortcuts, .timeline-head, .home-service-body, .province-copy,
+       .home-news, .villa-discovery-heading, .villa-discovery-controls, .villa-discovery-message,
+       .discovery-villa-body, .scan-page, .auth-page, .login-screen, .flow-card, .vc-legal-page,
+       .page-hero, .filter-panel, .directory-results, .info-body, .public-contact-page, .public-help,
+       .vc-property-profile, .vc-property-mobile-action, .guest-precheck, .registry-precheck,
+       .portal-page:not(:has(.cms-browser-preview)), .merchant-panel:not(:has(.cms-browser-preview), .cms-browser-preview *),
+       .portal-side, .portal-head, .cms-toolbar,
+       .cms-editor-intro, .cms-editor-section, .cms-block-editor, .phase2-workspace) {
+  --ocean: var(--ci-navy);
+  --mist: var(--ci-ice);
+  --action: var(--ci-blue);
+  --action-hover: var(--ci-navy);
+  --focus-ring: var(--ci-blue);
+  --text-primary: var(--ci-navy);
+  --text-secondary: var(--ci-muted);
+  --surface-secondary: var(--ci-paper);
+  --border-neutral: var(--ci-border);
+  --ink: var(--ci-navy);
+  --muted: var(--ci-muted);
+  --line: var(--ci-border);
+  --pale: var(--ci-paper);
+}
+.header .nav nav button { color: var(--ci-muted); }
+.vc-legal-page, .auth-card, .flow-card, .info-body, .directory-results,
+.portal-page:not(:has(.cms-browser-preview)), .portal-head, .cms-editor-section { color: var(--ci-navy); }
+.vc-legal-page { --action: var(--ci-link); }
+.page-bg:has(.directory-results), .public-info-page, .vc-property-page { background-color: var(--ci-paper); }
+.cms-content-block .primary-button { --action: var(--cms-accent, var(--ci-blue)); }
+.header .nav nav button:is(:hover, .active) { color: var(--ci-navy); }
+.header .nav nav button.active::after { background: var(--ci-blue); }
+.header .nav nav.mobile-open button:is(:hover, .active) { background: var(--ci-ice); }
+.home-shortcuts .home-search-title, .villa-discovery-heading h2, .home-news-heading h2 { color: var(--ci-navy); }
+.home-discovery .shortcut-item, .home-news-all, .home-news-read, .villa-discovery-all,
+.discovery-villa-meta > span:last-child { color: var(--ci-link); }
+.home-discovery .shortcut-item:hover { color: var(--ci-navy); }
+.home-news-controls button, .villa-discovery-controls button { color: var(--ci-link); border-color: var(--ci-border); }
+.discovery-villa-location, .discovery-villa-english, .discovery-villa-meta { color: var(--ci-muted); }
+.scan-page { background-color: var(--ci-navy); }
+.scan-page .light-kicker { color: var(--ci-cyan); }
+.scan-page .gallery-picker { background: var(--ci-ice); color: var(--ci-navy); border-color: var(--ci-field-border); }
+.scan-page .gallery-picker:hover { background: white; border-color: var(--ci-blue); }
+.scan-page .gallery-picker:focus-visible { outline-color: var(--ci-blue); }
+.scan-page .gallery-picker-icon { background: white; color: var(--ci-link); }
+.header .language-switcher button[aria-pressed="true"],
+.portal-page .portal-side .language-switcher button[aria-pressed="true"] {
+  background: var(--ci-navy); color: white; border-color: var(--ci-navy);
+}
+.portal-page .portal-side nav button.active {
+  background: var(--ci-ice); color: var(--ci-navy); border-color: var(--ci-border);
+  box-shadow: inset 3px 0 0 var(--ci-blue);
+}
+.portal-page .portal-side nav button:hover,
+.portal-page .portal-side .portal-logout:hover { background: var(--ci-ice); color: var(--ci-navy); }
+.portal-page .portal-side nav button:focus-visible,
+.portal-page .portal-side .portal-menu-toggle:focus-visible { outline-color: var(--ci-blue); }
+.workspace-switcher a, .info-body .text-button,
+.portal-page :where(.merchant-panel, .portal-form, .portal-head, .cms-toolbar) .text-button:not(.danger-button),
+.portal-page .merchant-panel a:not([class]), .public-help a:not([class]),
+.public-contact-page .info-body a:not([class]) { color: var(--ci-link); }
+.login-screen { background: var(--ci-paper); color: var(--ci-navy); }
+.login-sheet .login-title { color: var(--ci-navy); }
+.login-screen .login-field { background: var(--ci-paper); }
+.login-field > span, .login-screen .login-otp-note { color: var(--ci-muted); }
+.login-screen .login-field:focus-within { box-shadow: 0 0 0 2px var(--ci-blue); }
+.login-screen .login-method-tabs > button[aria-selected="true"] {
+  background: var(--ci-ice); color: var(--ci-link); border-color: var(--ci-blue);
+}
+.login-screen .login-create { color: var(--ci-link); }
+.public-footer { background: var(--ci-navy); --focus-ring: var(--ci-yellow); }
+.public-footer .footer-support a { color: var(--ci-ice); }
+.public-footer .footer-grid > div:not(.footer-brand) :is(button, a):hover,
+.public-footer .footer-bottom button:hover { color: var(--ci-cyan); }
+.public-footer .footer-social a:hover { background: var(--ci-ice); color: var(--ci-navy); }
+.public-footer :is(a, button):focus-visible { outline-color: var(--ci-yellow); }

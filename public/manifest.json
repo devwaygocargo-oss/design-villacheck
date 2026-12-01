@@ -1,1 +1,14 @@
-{"name":"VillaCheck","short_name":"VillaCheck","description":"ตรวจสอบข้อมูลที่พักก่อนโอนเงิน","start_url":"/","display":"browser","lang":"th","background_color":"#ffffff","theme_color":"#13786b"}
+{
+  "name": "VillaCheck",
+  "short_name": "VillaCheck",
+  "description": "ตรวจสอบข้อมูลที่พักก่อนโอนเงิน",
+  "start_url": "/",
+  "display": "browser",
+  "lang": "th",
+  "background_color": "#ffffff",
+  "theme_color": "#0B1F3A",
+  "icons": [
+    {"src": "/brand/villacheck-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/brand/villacheck-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}

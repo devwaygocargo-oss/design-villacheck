@@ -117,11 +117,6 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
 
-function Logo({ light = false }: { light?: boolean }) {
-  const {site}=useCms();
-  return <div className={`logo ${light ? "logo-light" : ""}`}><span className="logo-mark">{site.logo?<img src={site.logo} alt="" style={{width:32,height:32,objectFit:"contain"}}/>:<Icon name="shield" size={24} />}</span><span>{site.name === "VillaCheck" ? <>Villa<span>Check</span></> : site.name}</span></div>;
-}
-
 function Badge({ pending = false, children = "ตรวจสอบข้อมูลแล้ว" }: { pending?: boolean; children?: React.ReactNode }) {
   return <span className={`badge ${pending ? "badge-pending" : ""}`}><span className="badge-icon"><Icon name={pending ? "clock" : "check"} size={12} /></span>{typeof children==="string"?uiText(children):children}</span>;
 }
@@ -166,7 +161,7 @@ function Header({ page, go, account, preview=false, unified=false }: { page: Pag
 
   return <header className="header">
     <div className="container nav">
-      <HomeLogoLink className="logo-button" onNavigate={() => navigate("home")}><Logo /></HomeLogoLink>
+      <HomeLogoLink className="logo-button" onNavigate={() => navigate("home")}/>
       <nav id="public-menu" className={mobileMenuOpen ? "mobile-open" : ""}>
         {publicNavigation(navigation).filter(n=>n.visible && !(unified&&/^#page=(?:owner-auth|owner-registration)(?:&|$)/.test(n.href)) && !(account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href))).map(n=><button key={n.id} className={n.href===`#page=${page}`?"active":""} onClick={()=>{if(preview)return;setMobileMenuOpen(false);if(n.href==="#how"){showHowItWorks();}else if(n.href.startsWith("https:")){window.open(n.href,"_blank","noopener,noreferrer");}else{if(account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href)) go(accountHome(account)); else window.location.hash=n.href;}}}>{account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href) ? menuText(accountLabel(account)) : menuText(n.label)}</button>)}
       </nav>
@@ -403,7 +398,7 @@ function ScanQr({ go, onVerified,preview=false }: { go: (p: Page, item?: string)
           : "";
 
   return <main className="scan-page">
-    <div className="verify-top"><div className="container"><HomeLogoLink className="logo-button" onNavigate={()=>{stopCamera();go("home")}}><Logo light /></HomeLogoLink><button onClick={() => { stopCamera(); go("home"); }}><Icon name="close" />{t("scan.close")}</button></div></div>
+    <div className="verify-top"><div className="container"><HomeLogoLink className="logo-button" onNavigate={()=>{stopCamera();go("home")}} onDark/><button onClick={() => { stopCamera(); go("home"); }}><Icon name="close" />{t("scan.close")}</button></div></div>
     <div className="scan-bg">
       <div className="scan-intro">
         <span className="kicker light-kicker">{t("scan.kicker")}</span>
@@ -456,7 +451,7 @@ function Footer({go,account,unified=false}:{go:(p:Page,item?:string)=>void;accou
  const footerColumns=presentation.footerColumns.filter(column=>column.visible).map(column=>({...column,links:column.links.filter(link=>link.visible
   && !/(?:(?:^|\/)admin(?:\/|[?#]|$)|(?:#|&)page=admin(?:-|&|$))/i.test(link.href)
   && !(unified&&/^#page=(?:owner-auth|owner-registration)(?:&|$)/.test(link.href)))})).filter(column=>column.links.length);
- return <footer className="public-footer"><div className="container footer-grid"><div className="footer-brand"><HomeLogoLink className="footer-logo" onNavigate={()=>go("home")}><Logo light/></HomeLogoLink><div className="footer-social">{site.facebook&&<a aria-label="Facebook" href={site.facebook} target="_blank" rel="noopener noreferrer"><Icon name="facebook" size={16}/></a>}{site.instagram&&<a aria-label="Instagram" href={site.instagram} target="_blank" rel="noopener noreferrer"><Icon name="instagram" size={16}/></a>}{site.line&&<a aria-label="LINE" href={site.line} target="_blank" rel="noopener noreferrer"><Icon name="message" size={16}/></a>}</div></div>
+ return <footer className="public-footer"><div className="container footer-grid"><div className="footer-brand"><HomeLogoLink className="footer-logo" onNavigate={()=>go("home")} onDark/><div className="footer-social">{site.facebook&&<a aria-label="Facebook" href={site.facebook} target="_blank" rel="noopener noreferrer"><Icon name="facebook" size={16}/></a>}{site.instagram&&<a aria-label="Instagram" href={site.instagram} target="_blank" rel="noopener noreferrer"><Icon name="instagram" size={16}/></a>}{site.line&&<a aria-label="LINE" href={site.line} target="_blank" rel="noopener noreferrer"><Icon name="message" size={16}/></a>}</div></div>
  {footerColumns.map(column=><div key={column.id}><strong>{text(column.title)}</strong>{column.links.map(link=><a key={link.id} href={footerHref(link.href)} {...(link.href.startsWith("https:")?{target:"_blank",rel:"noopener noreferrer"}:{})}>{link.href==="#page=login"&&account&&link.label==="เข้าสู่ระบบ"?text(accountLabel(account)):text(link.label)}</a>)}</div>)}
  <div className="footer-support"><strong>{t("footer.support")}</strong><button onClick={()=>go("help")}>{t("footer.help")}</button><button onClick={()=>go("contact")}>{t("footer.contact")}</button>{site.email&&<a href={`mailto:${site.email}`}><Icon name="mail" size={14}/>{t("footer.email")}</a>}{site.phone&&<a href={`tel:${site.phone.replace(/[^+0-9]/g,"")}`}><Icon name="phone" size={14}/>{t("footer.phone")}</a>}<small>{text(site.hours)}</small></div></div>
  <div className="container footer-bottom"><span>© {new Date().getFullYear()} {site.name}. {t("footer.copyright")}</span><div><button onClick={()=>go("privacy")}>{t("footer.privacy")}</button><button onClick={()=>go("terms")}>{t("footer.terms")}</button></div></div></footer>;

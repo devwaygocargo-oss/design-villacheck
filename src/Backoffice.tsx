@@ -940,7 +940,7 @@ export function MerchantVerification({
     onBack={onBackToSearch??(()=>go("directory"))} onRetry={()=>setPublicRevision(value=>value+1)}/>;
   return (
     <main className="page-bg">
-      <div className="container"><HomeLogoLink className="logo-button" onNavigate={()=>go("home")}>VillaCheck</HomeLogoLink></div>
+      <div className="container"><HomeLogoLink className="logo-button" onNavigate={()=>go("home")}/></div>
       <div className="container merchant-verification merchant-panel">
         <span className="kicker">{isAdmin?"VILLACHECK / ADMIN PROPERTY DETAILS":"VILLACHECK / PROPERTY DETAILS"}</span>
         <h1>

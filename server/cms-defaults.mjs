@@ -78,7 +78,7 @@ const initialCmsDefaults = {
     paymentInstructions: "",
     paymentQrImage: "",
     logo: "",
-    accent: "#173e51",
+    accent: "#0B1F3A",
   },
   navigation: [
     {

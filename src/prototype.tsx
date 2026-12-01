@@ -166,7 +166,7 @@ export function LoginPage({ go, onAuthenticated, reference = "", accountType="us
   return <main className="login-screen">
     <div className="login-sheet">
       <div className="login-topbar"><button aria-label={uiText("กลับหน้าหลัก")} onClick={()=>go("home")}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m15 5-7 7 7 7"/></svg></button><button aria-label={uiText("ช่วยเหลือการเข้าสู่ระบบ")} onClick={()=>go("help")}><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4"/><path d="M12 16h.01"/></svg></button></div>
-      <HomeLogoLink className="login-brand" onNavigate={()=>go("home")}><span className="login-brand-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.7"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m8 12 3 3 5-6"/></svg></span><strong>Villa<span>Check</span></strong></HomeLogoLink>
+      <HomeLogoLink className="login-brand" onNavigate={()=>go("home")}/>
       <h1 className="login-title">{unified?uiText("เข้าสู่ระบบ VillaCheck"):accountType==="merchant"?t("auth.merchantTitle"):t("auth.userTitle")}</h1>
       {(accountType==="user" || unified) && <p className="login-account-note">{returnTo.page==="user-precheck"
         ? en?"Sign in to continue checking the property’s registered payment details.":"เข้าสู่ระบบเพื่อกลับไปตรวจข้อมูลรับเงินของที่พัก"
@@ -217,7 +217,7 @@ export function OwnerRegistration({ go }: { go: Go }) {
 }
 
 function FlowPage({ kicker, title, subtitle, onBack, onHome, children }: { kicker: string; title: string; subtitle: string; onBack: () => void; onHome: () => void; children: React.ReactNode }) {
-  return <main className="page-bg flow-page"><div className="flow-card"><HomeLogoLink className="flow-brand" onNavigate={onHome}>Villa<span>Check</span></HomeLogoLink>
+  return <main className="page-bg flow-page"><div className="flow-card"><HomeLogoLink className="flow-brand" onNavigate={onHome}/>
     <button className="text-button" onClick={onBack}>{uiText("← ย้อนกลับ")}</button>
     <span className="kicker">{uiText(kicker)}</span><h1>{uiText(title)}</h1><p>{uiText(subtitle)}</p>{children}
   </div></main>;
@@ -266,7 +266,7 @@ function PortalShellLayout({ role, page, go, children, phase1: explicitPhase1 }:
   return <inheritedPortalRole.Provider value={role}><main className={`portal-page${role === "User" ? " portal-user" : role === "Merchant" ? " portal-merchant" : " portal-admin"}`}>
     <aside className={`portal-side ${menuOpen ? "portal-menu-open" : ""}`}>
       <div className="portal-mobile-bar">
-        <HomeLogoLink className="portal-brand" onNavigate={() => navigate("home")}>Villa<span>Check</span></HomeLogoLink>
+        <HomeLogoLink className="portal-brand" onNavigate={() => navigate("home")}/>
         <button className="portal-menu-toggle" aria-expanded={menuOpen} aria-controls="portal-menu" onClick={() => setMenuOpen(value => !value)}>{menuOpen ? dashboardText(translateSystem("ปิดเมนู"))+" ✕" : dashboardText(translateSystem("เมนู"))+" ☰"}</button>
       </div>
       <small>{dashboardText(role === "Business Owner" ? "Business Owner" : role === "Merchant" ? translateSystem("พื้นที่ผู้ประกอบการ") : role==="Admin"?translateSystem("พื้นที่ผู้ดูแลระบบ"):translateSystem("พื้นที่ผู้ใช้งาน"))}</small><div className="portal-locale"><LanguageSwitcher/></div>

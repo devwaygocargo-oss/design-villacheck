@@ -34,7 +34,7 @@
 .ledger-heading h2 { margin: 5px 0; font-size: 20px; color: var(--ocean); }
 .ledger-heading p { margin: 0 0 16px; color: var(--muted); font-size: 12px; }
 .ledger-items > div { display: flex; align-items: center; gap: 14px; padding: 15px 0; border-top: 1px solid var(--line); }
-.ledger-number { font: 600 12px "Noto Sans Display"; color: var(--teal); letter-spacing: 1px; }
+.ledger-number { font: 600 12px var(--font-ui); color: var(--teal); letter-spacing: 1px; }
 .ledger-items strong { display: block; font-size: 14px; color: var(--ocean); }
 .ledger-items small { display: block; color: var(--muted); font-size: 12px; }
 .ledger-check { margin-left: auto; display: inline-flex; gap: 5px; align-items: center; color: var(--teal); font-size: 11px; white-space: nowrap; }

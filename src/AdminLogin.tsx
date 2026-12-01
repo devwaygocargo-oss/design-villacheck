@@ -19,7 +19,7 @@ export default function AdminLogin({go,owner=false}:{go:(page:Page,item?:string)
   const {locale}=usePublicLanguage(), en=locale==="en";
   const title = owner ? (en?"Company owner sign-in":"เข้าสู่ระบบเจ้าของกิจการ VillaCheck") : (en?"Staff sign-in":"เข้าสู่ระบบทีมงาน");
   return <main className="login-screen"><div className="login-sheet">
-    <HomeLogoLink className="login-brand" onNavigate={()=>go("home")}><strong>VillaCheck</strong></HomeLogoLink>
+    <HomeLogoLink className="login-brand" onNavigate={()=>go("home")}/>
     <LanguageSwitcher/><h1 className="login-title">{chooseWorkspace?(en?"Choose a workspace":"เลือกพื้นที่ทำงาน"):challenge?(en?"Verify your sign-in":"ยืนยันการเข้าสู่ระบบ"):title}</h1>
     {chooseWorkspace ? <div className="login-email-form">
       <button className="login-submit" type="button" onClick={()=>go("admin-dashboard")}>{en?"Staff workspace":"พื้นที่ทีมงาน"}</button>

@@ -1,0 +1,82 @@
+/* Basic Latin is listed last so it wins for the shared combining marks. */
+@font-face {
+  font-family: Montserrat;
+  src: url("./assets/fonts/montserrat/Montserrat-LatinExt-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02FF,U+0300-036F,U+1D00-1EFF,U+2070-20AB,U+20AD-2121,U+2123-218F,U+2200-2211,U+2213-2214,U+2216-22FF,U+24B6,U+24D0,U+25A0-25CC,U+27E8-27E9,U+2C60-2C73,U+A717-A7DC,U+AB53,U+FB01-FB02;
+}
+@font-face {
+  font-family: Montserrat;
+  src: url("./assets/fonts/montserrat/Montserrat-Latin-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+0300-036F,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+2212,U+2215;
+}
+
+/* Sizes refer to the official horizontal lockup, with room for focus and clear space. */
+.home-logo-link .vc-wordmark {
+  display: block;
+  width: var(--wordmark-width, 148px);
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.home-logo-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.home-logo-link.login-brand { --wordmark-width: 188px; }
+.home-logo-link.flow-brand { --wordmark-width: 166px; }
+.home-logo-link.footer-logo { --wordmark-width: 164px; }
+.home-logo-link .vc-custom-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.vc-custom-brand img { flex: 0 0 32px; width: 32px; height: 32px; object-fit: contain; }
+.home-logo-link .vc-custom-brand span {
+  color: inherit;
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.home-logo-link:focus-visible { outline-color: var(--ci-blue); }
+:is(.verify-top, .public-footer) .home-logo-link:focus-visible { outline-color: var(--ci-yellow); }
+/* Keep the full action bar inside the sticky header if a signed-in account wraps. */
+@media (max-width: 600px) {
+  .header { min-height: 67px; height: auto; }
+  .header .nav { min-height: 67px; height: auto; padding-block: 4px; row-gap: 2px; }
+  .header .home-logo-link { --wordmark-width: clamp(94px, 26vw, 132px); }
+  .portal-brand { --wordmark-width: 124px; }
+  .header .vc-custom-brand { max-width: clamp(94px, 26vw, 132px); }
+}
+
+@media (max-width: 360px) {
+  .header .nav { width: calc(100% - 16px); column-gap: 4px; }
+}
+
+h1 { font-weight: 800; }
+
+.vc-legal-page {
+  max-width: 760px;
+  margin: 32px auto;
+  padding: clamp(20px, 4vw, 40px);
+  font-size: 1.125rem;
+  line-height: 1.8;
+}
+.vc-legal-page h1 { margin-block: 28px 16px; font-size: clamp(1.75rem, 4vw, 2.4rem); }
+.vc-legal-page h2 { margin-block: 24px 10px; }
+.vc-legal-page ol { list-style: decimal; padding-inline-start: 1.6em; }
+.vc-legal-page li + li { margin-top: 8px; }
+.vc-legal-page p a { color: var(--action); text-decoration: underline; }
