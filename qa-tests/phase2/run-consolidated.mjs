@@ -13,7 +13,7 @@ try{
   'qa-tests/phase2/consolidated-business.test.mjs','qa-tests/phase2/grant-reads.test.mjs',
   'qa-tests/phase2/business-permissions.test.mjs','qa-tests/phase2/production-owner-three.test.mjs',
   'qa-tests/phase2/public-villa-facts.test.mjs','qa-tests/phase2/ux-proposal.test.mjs',
-  'qa-tests/closure/contact-inquiries.test.mjs',
+  'qa-tests/closure/contact-inquiries.test.mjs','qa-tests/closure/facebook-oauth.test.mjs',
  ];
  code=await run(['--import','tsx','--test','--test-concurrency=3',
   ...(process.argv.includes('--properties') ? properties : [...regression,...properties]),

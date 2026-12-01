@@ -123,7 +123,6 @@ export async function startServer(env = process.env, { listen = true, databaseFa
       lineClientSecret: policy.phase1?undefined:env.LINE_CHANNEL_SECRET,
       googleClientId: policy.phase1?undefined:env.GOOGLE_CLIENT_ID,
       googleClientSecret: policy.phase1?undefined:env.GOOGLE_CLIENT_SECRET,
-      ...customerOAuth,
       facebookClientId: policy.phase1?undefined:env.FACEBOOK_APP_ID,
       facebookClientSecret: policy.phase1?undefined:env.FACEBOOK_APP_SECRET,
       facebookVersion: env.FACEBOOK_GRAPH_VERSION,
@@ -148,6 +147,7 @@ export async function startServer(env = process.env, { listen = true, databaseFa
       omiseTestSecretKey:env.OMISE_TEST_SECRET_KEY,
       cronSecret:env.CRON_SECRET,
       facebookLoginEnabled:env.FACEBOOK_LOGIN_ENABLED==='true',
+      ...customerOAuth,
       paymentInstructions: env.PAYMENT_INSTRUCTIONS,
       staticDir:
         env.SERVE_FRONTEND === "true" || production

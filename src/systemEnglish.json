@@ -2812,5 +2812,9 @@
   "ส่งข้อมูลและเอกสารให้ครบ สิทธิ์ทดลอง 90 วันเริ่มเมื่อผ่านอนุมัติ ไม่มีค่าใช้จ่าย": "Submit complete property details and documents. The free 90-day trial starts after approval.",
   "ทดลองใช้ฟรี 90 วันแยกตามที่พัก เริ่มเมื่อข้อมูลและเอกสารผ่านอนุมัติครบ ไม่มีค่าใช้จ่าย": "A free 90-day trial per property starts after its details and documents are approved.",
   "การแก้ข้อมูลจะส่งให้ Admin ตรวจใหม่ โดยใช้ QR เดิมหลังอนุมัติ": "Changes are reviewed by Admin. The same QR remains in use after approval.",
-  "สิทธิ์แพ็กเกจของที่พัก": "Property package benefits"
+  "สิทธิ์แพ็กเกจของที่พัก": "Property package benefits",
+  "บัญชีนี้ยังไม่ได้เชื่อม กรุณาเข้าสู่ระบบด้วยวิธีเดิม แล้วเพิ่มช่องทางเข้าสู่ระบบในข้อมูลบัญชี": "This account is not linked yet. Sign in with your original method and add the sign-in provider in your account profile.",
+  "อีเมลนี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบด้วยวิธีเดิม แล้วเพิ่มช่องทางเข้าสู่ระบบในข้อมูลบัญชี": "This email already has an account. Sign in with your original method and add the sign-in provider in your account profile.",
+  "ยังไม่เปิดเข้าสู่ระบบด้วย Facebook กรุณาเลือกช่องทางอื่นที่เปิดใช้งาน": "Facebook sign-in is unavailable. Choose another available method.",
+  "ยังไม่เปิดเชื่อมอีเมลหรือเบอร์โทรเพิ่มเติมในโหมดนี้": "Additional email and phone sign-in methods are unavailable in this mode."
 }

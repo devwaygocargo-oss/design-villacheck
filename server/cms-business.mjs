@@ -19,7 +19,7 @@ export async function cmsLoginConfig(db,config) {
   const row=await db.prepare("SELECT value FROM system_settings WHERE key='cms_published'").get()
   const business=row?JSON.parse(row.value).content.business:{}
   if(config.productionReleaseMode==='PHASE1'&&!config.currentPhaseFeaturesEnabled)return {...config,thaiBulkSmsEmailOtpTemplateId:undefined,facebookLoginEnabled:false}
-  return {...config,thaiBulkSmsEmailOtpTemplateId:business.emailOtpTemplateId||config.thaiBulkSmsEmailOtpTemplateId,facebookLoginEnabled:business.facebookLoginEnabled??(config.facebookLoginEnabled===true)}
+  return {...config,thaiBulkSmsEmailOtpTemplateId:business.emailOtpTemplateId||config.thaiBulkSmsEmailOtpTemplateId,facebookLoginEnabled:config.facebookLoginEnabled===true && business.facebookLoginEnabled===true}
 }
 export function otpTemplate(value,code) {
   return value.replace(/\{\{(code|minutes)\}\}/g,(_,key)=>key==='code'?code:'5')

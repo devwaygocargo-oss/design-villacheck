@@ -21,7 +21,10 @@ async function registeredPublicAccount(db,target,config){
  return await hasBasicPasswordAccount(db,target)||await hasPublicOtpAccount(db,target)||!!await merchantProfile(db,target)||await publicOAuthUser(db,target,config);
 }
 export function actorAllowed(user,config={}){if(!(config.unifiedAuthEnabled===true&&user?.token_hash&&(user.primaryRole||user.role)==='user'&&['user','merchant'].includes(user.role))&&!(config.unifiedAuthEnabled===true&&user?.basicPasswordAccount===true&&["user","merchant"].includes(user.role))&&!(config.otpLoginEnabled===true&&user?.publicOtpAccount===true&&['user','merchant'].includes(user.role))&&!stagingSetupAdminAllowed(user,config)&&!builtActor(user)&&!otpLoginStagingUser(user,config)&&!(config.oauthExistingAccountsOnly===true&&['user','merchant'].includes(user?.role)&&user.oauthPublicUser===true))deny(403,'Staging test actor required')}
+const facebookLink=path=>path==='/api/auth/oauth/facebook/link';
 export function requestAllowed(method,path,config={}){
+ if ((method==='GET' && /^\/api\/auth\/oauth\/facebook\/(?:start|callback)$/.test(path)) ||
+     (method==='POST' && facebookLink(path))) return config.facebookCustomerOAuthEnabled===true || config.facebookLoginEnabled===true;
  if(method==='GET'&&/^\/api\/admin\/leads\/[a-f0-9-]{36}\/evidence$/.test(path))return true;
  if(method==='GET'&&path==='/api/admin/audit-log')return true;
  if(['GET','POST'].includes(method)&&path==='/api/admin/access-roles')return true;
@@ -119,7 +122,7 @@ export async function authorizeRequest(db,user,req,path,url,readBody,config={}){
   const reporter=report?.user_id?await db.prepare('SELECT id,email,role FROM users WHERE id=?').get(report.user_id):null;
   if(reporter&&['user','merchant'].includes(reporter.role)&&(builtActor(reporter)||await registeredPublicAccount(db,reporter,config)))return;
  }
- if(config.unifiedAuthEnabled&&['user','merchant'].includes(user.role)&&req.method==='POST'&&(['/api/auth/password','/api/auth/logout-all'].includes(path)||/^\/api\/auth\/oauth\/(google|line)\/(link|reauth)$/.test(path)))return;
+ if(config.unifiedAuthEnabled&&['user','merchant'].includes(user.role)&&req.method==='POST'&&(['/api/auth/password','/api/auth/logout-all'].includes(path)||(/^\/api\/auth\/oauth\/(google|line)\/(link|reauth)$/.test(path)||facebookLink(path))))return;
  if(config.unifiedAuthEnabled&&path==='/api/user/merchant-registration'){if(user.role!=='user')deny(403,'User required');return;}
  if(user.role==='user'&&user.capabilities?.user&&(user.primaryRole==='merchant'||user.merchantProfileActive)&&['/api/user/profile','/api/user/summary','/api/user/checks'].includes(path))return;
  if(stagingSettingsWriteAllowed(req.method,path)){if(user.role!=='admin')deny(403,'Admin required');return;}
@@ -144,7 +147,7 @@ export async function authorizeRequest(db,user,req,path,url,readBody,config={}){
  if(!builtActor(user)&&config.oauthExistingAccountsOnly===true&&user.role==='user'&&user.oauthPublicUser===true){
   const ownReads=['/api/auth/me','/api/auth/oauth/status','/api/user/profile','/api/user/summary','/api/user/checks','/api/reports','/api/reviews','/api/account/privacy-requests'];
   const ownWrites=['/api/auth/logout','/api/auth/logout-all','/api/auth/password','/api/user/profile','/api/account/privacy-requests'];
-  if(req.method==='GET'&&ownReads.includes(path)||req.method==='POST'&&(ownWrites.includes(path)||/^\/api\/auth\/oauth\/(google|line)\/(link|reauth)$/.test(path)))return;
+  if(req.method==='GET'&&ownReads.includes(path)||req.method==='POST'&&(ownWrites.includes(path)||(/^\/api\/auth\/oauth\/(google|line)\/(link|reauth)$/.test(path)||facebookLink(path))))return;
   deny(403,'Public OAuth User access is limited to own account on Staging');
  }
  if(!builtActor(user)&&otpLoginStagingUser(user,config)){

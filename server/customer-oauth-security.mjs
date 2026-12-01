@@ -39,7 +39,7 @@ export async function recordCustomerOAuthProof(db,actor,flow,provider,subject){
 }
 export async function customerOAuthStatus(db,actor){
  const snapshot=await customerOAuthSnapshot(db,actor),proof=await read(db,proofKey(actor))
- const purpose=proof&&proof.expires>Date.now()&&same(snapshot.binding,proof.binding)&&['link-provider','password','logout-all','phone-change'].includes(proof.purpose)?proof.purpose:null;return {providers:snapshot.identities.filter(row=>['google','line'].includes(row.provider)).map(row=>row.provider),providerVerificationReady:purpose==='link-provider',providerVerificationPurpose:purpose}
+ const purpose=proof&&proof.expires>Date.now()&&same(snapshot.binding,proof.binding)&&['link-provider','password','logout-all','phone-change'].includes(proof.purpose)?proof.purpose:null;return {providers:snapshot.identities.filter(row=>['google','line','facebook'].includes(row.provider)).map(row=>row.provider),providerVerificationReady:purpose==='link-provider',providerVerificationPurpose:purpose}
 }
 export const saveCustomerOAuthFlow=(db,stateHash,flow)=>save(db,customerOAuthBindingKey(stateHash),flow)
 export const consumeCustomerOAuthFlow=async(db,stateHash)=>{const row=await db.prepare('DELETE FROM system_settings WHERE key=? RETURNING value').get(customerOAuthBindingKey(stateHash));return row?JSON.parse(row.value):null}

@@ -25,7 +25,7 @@ export function oauthProviders(config) {
     google: Boolean(config.googleClientId && config.googleClientSecret),
     line: Boolean(config.lineClientId && config.lineClientSecret),
     facebook: Boolean(
-      config.facebookLoginEnabled !== false && config.facebookClientId &&
+      config.facebookLoginEnabled === true && config.facebookClientId &&
         config.facebookClientSecret &&
         /^v\d+\.0$/.test(config.facebookVersion || ""),
     ),
@@ -40,6 +40,7 @@ export function createOAuth(db, config, issueSession, fetchProvider = fetch) {
     const response = await fetchProvider(url, {
       ...options,
       signal: AbortSignal.timeout(15000),
+      cache: "no-store",
       redirect: "error",
     })
     if (!response.ok) throw Error("provider_failed")
@@ -163,18 +164,26 @@ export function createOAuth(db, config, issueSession, fetchProvider = fetch) {
         params.set("grant_type", "authorization_code")
         params.set("code_verifier", flow.verifier)
       }
-      const tokens = await getJson(
-        line ? "https://api.line.me/oauth2/v2.1/token" : google
-          ? "https://oauth2.googleapis.com/token"
-          : `https://graph.facebook.com/${config.facebookVersion}/oauth/access_token`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: params.toString(),
-        },
-      )
+      // Meta documents a server-to-server GET exchange; never return the URL or log its query.
+      const tokenUrl = new URL(line ? "https://api.line.me/oauth2/v2.1/token" : google
+        ? "https://oauth2.googleapis.com/token" : `https://graph.facebook.com/${config.facebookVersion}/oauth/access_token`);
+      const facebook = provider==="facebook";
+      if (facebook) tokenUrl.search=params.toString();
+      const tokens = await getJson(tokenUrl, facebook ? {method:"GET"} : {
+        method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body:params.toString(),
+      });
       if (typeof tokens.access_token !== "string" || !tokens.access_token)
         throw Error("provider_failed")
+      let facebookSubject;
+      if (provider==='facebook') {
+        const inspect=new URL(`https://graph.facebook.com/${config.facebookVersion}/debug_token`);
+        inspect.searchParams.set('input_token',tokens.access_token);
+        const {data}=await getJson(inspect,{headers:{Authorization:`Bearer ${clientId}|${secret}`}});
+        if (data?.is_valid!==true || String(data.app_id)!==clientId || data.type!=='USER' ||
+            typeof data.user_id!=='string' || !data.user_id || !Number.isFinite(data.expires_at) ||
+            data.expires_at<=Date.now()/1000) throw Error('provider_failed');
+        facebookSubject=data.user_id;
+      }
       let profile
       if (line) {
         if (typeof tokens.id_token !== "string" || !tokens.id_token) throw Error("provider_failed")
@@ -206,6 +215,7 @@ export function createOAuth(db, config, issueSession, fetchProvider = fetch) {
       const subject = google || line ? profile.sub : profile.id
       if (typeof subject !== "string" || !subject || subject.length > 255)
         throw Error("provider_failed")
+      if (provider==="facebook" && subject!==facebookSubject) throw Error("provider_failed");
       if (google && profile.email_verified !== true)
         throw Error("email_required")
       const linked = await db
@@ -238,7 +248,7 @@ export function createOAuth(db, config, issueSession, fetchProvider = fetch) {
       }
       const publicMerchantSignup=!config.unifiedAuthEnabled&&config.oauthPublicMerchantRegistration===true&&['google','line'].includes(provider)&&isMerchant()&&!bindingId;
       if(isMerchant()&&!user&&!publicMerchantSignup)throw Error('merchant_registration_required');
-      const publicUserSignup=config.oauthPublicUserRegistration===true&&['google','line'].includes(provider)&&!isMerchant()&&!bindingId;
+      const publicUserSignup=config.oauthPublicUserRegistration===true&&['google','line','facebook'].includes(provider)&&!isMerchant()&&!bindingId;
       if(config.oauthExistingAccountsOnly&&!user&&!publicUserSignup&&!publicMerchantSignup)throw Error('identity_not_linked');
       if(user&&config.oauthAccountAllowed)await config.oauthAccountAllowed(user);
       if(user?.role==='admin')throw Error('account_type_mismatch');

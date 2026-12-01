@@ -63,6 +63,7 @@ const exact=new Set([
   "/api/auth/logout",
   "/api/auth/logout-all",
   "/api/auth/me",
+  "/api/auth/oauth/facebook/link",
   "/api/auth/oauth/status",
   "/api/auth/otp/request",
   "/api/auth/otp/status",
@@ -375,6 +376,10 @@ const patterns=[
   },
   {
     "pattern": "^\\/api\\/auth\\/oauth\\/(google|line|facebook)\\/start$",
+    "flags": ""
+  },
+  {
+    "pattern": "^\\/api\\/auth\\/oauth\\/facebook\\/(?:start|callback)$",
     "flags": ""
   },
   {
