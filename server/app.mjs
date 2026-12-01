@@ -59,7 +59,7 @@ import {initialGrantForReview,membershipNotices} from './membership-lifecycle.mj
 import {verifyProductionDemoGate} from './production-demo-gate.mjs'
 import {productionRequestAllowed,phase1PackageDisplay} from "./production-runtime.mjs"
 import {isDemoVilla} from "./demo-villa-visibility.mjs"
-import {resolvePublicQr,publicRevision,rememberQr,publishedVillas} from "./public-revision.mjs"
+import {resolvePublicQr,publicRevision,rememberQr,publishedVillaBatches} from "./public-revision.mjs"
 import {savePackagePromotion} from "./package-promotions.mjs"
 import {paymentAccess,requireManualPayment,requireNewPayment} from "./payment-access.mjs"
 import {beginPasswordRegistration,finishPasswordRegistration} from "./password-registration.mjs"
@@ -979,12 +979,11 @@ export function createApp(db, config, transport) {
         if(requestedLimit!==null&&(!/^\d+$/.test(requestedLimit)||!Number.isInteger(limit)||limit<1||limit>100))fail(400,"จำนวนที่พักต้องเป็นจำนวนเต็ม 1–100");
         const province=(url.searchParams.get("province")||"").trim();
         if(province.length>100||/[\x00-\x1f]/.test(province))fail(400,"จังหวัดไม่ถูกต้อง");
-        const published=(await publishedVillas(db,membershipTrustOptions)).filter(v=>!province||v.province===province);
-        const rows=published;
-        const context=await loadTrustContext(db,rows)
-        return json({
-          villas: (await Promise.all(
-            rows.map(async (v) => ({
+        const villas=[];
+        for await(const published of publishedVillaBatches(db,membershipTrustOptions,limit??100)){
+          const rows=published.filter(v=>!province||v.province===province);
+          const context=await loadTrustContext(db,rows);
+          const batch=await Promise.all(rows.map(async v=>({
               id: v.id,
               isDemo: isDemoVilla(v),
               name: v.name,
@@ -992,15 +991,20 @@ export function createApp(db, config, transport) {
               province: v.province,
               qr: v.qr,
               photoUrl: v.photo_url,
-      demoImage: config.appEnvironment==='staging'&&isDemoVilla(v),
-      photoUploadedAt: v.photo_uploaded_at, photoTakenAt: v.photo_taken_at, photoReviewedAt: v.photo_reviewed_at,
+              demoImage: config.appEnvironment==='staging'&&isDemoVilla(v),
+              photoUploadedAt: v.photo_uploaded_at, photoTakenAt: v.photo_taken_at, photoReviewedAt: v.photo_reviewed_at,
               guestCapacity: v.guest_capacity,
               updated: v.reviewed_at || null,
               createdAt: v.created,
-              ...(await trustDto(db, v, context, membershipTrustOptions)),
-            })),
-          )).filter(v=>(v.publicQrStatus||v.qrStatus)==="ACTIVE").slice(0,limit??undefined),
-        })
+              ...(await trustDto(db, v, context)),
+          })));
+          for(const villa of batch){
+            if((villa.publicQrStatus||villa.qrStatus)!=="ACTIVE")continue;
+            villas.push(villa);
+            if(villas.length===limit)return json({villas});
+          }
+        }
+        return json({villas});
       }
       const adminQrVerification=path.startsWith("/api/admin/qr-verification/")
       if (req.method === "GET" && (path.startsWith("/api/public/qr/") || adminQrVerification)) {

@@ -1,19 +1,26 @@
-import {paidQrVisibility} from './phase2-paid-qr-visibility.mjs';
-import {phase2VillaAccess} from './phase2-access.mjs';
+import {paidQrVisibility,batchPaidQrVisibility} from './phase2-paid-qr-visibility.mjs';
+import {readEnvironmentGrants} from './phase2-grants.mjs';
+import {requirePhase2,requirePhase2Database} from './phase2-policy.mjs';
+import {selectByIds} from './villa-read-context.mjs';
 import {archivedVilla} from './villa-archive.mjs';
 import {publicCover} from './cover-review.mjs';
 import {demoVillaVisibilityKey,demoVillasVisibleValue,isDemoVilla,isAllocatedTestListing,isProductionCleanupTestListing} from "./demo-villa-visibility.mjs"
 // Approved public state is independent of the mutable draft. Never return private snapshots directly.
 export async function publicRevision(db,current,context,options){
  if(!current)return null
- if(!(await paidQrVisibility(db,current,options?.phase2Config)).visible)return null
+ const visibility=context?.visibility?.get(current.id) ?? await paidQrVisibility(db,current,options?.phase2Config);
+ if(!visibility.visible)return null
  if(isProductionCleanupTestListing(current))return {...current,status:"pending"}
  if(context?context.archived?.has(current.id):await archivedVilla(db,current.id))return {...current,status:"archived"}
  if(!["approved","pending","changes","rejected"].includes(current.status))return current
  const reversed=context?context.holds.has(current.id):await db.prepare("SELECT id FROM invoices WHERE villa_id=? AND status='paid' AND payment_status='FAILED' LIMIT 1").get(current.id)
  if(reversed)return {...current,status:"pending"}
  if(current.status==="approved"){
-  if(options?.phase2Config?.phase2Enabled&&await phase2VillaAccess(db,current,options.phase2Config)){const row=context?.snapshots?.get(current.id)||JSON.parse((await db.prepare('SELECT value FROM system_settings WHERE key=?').get('villa_approved:'+current.id))?.value||'null');if(row?.villa?.id===current.id&&row.villa.owner_id===current.owner_id&&row.villa.status==='approved'&&Array.isArray(row.media))return {...row.villa,qr:current.qr,expires:current.expires,_approvedSnapshot:row,photo_url:publicCover(row.villa)};return {...current,status:'pending',photo_url:''};}
+  if(visibility.reason==='ENTITLEMENT_ACTIVE'){
+   const row=context?.snapshots ? context.snapshots.get(current.id) : JSON.parse((await db.prepare('SELECT value FROM system_settings WHERE key=?').get('villa_approved:'+current.id))?.value || 'null');
+   if(row?.villa?.id===current.id&&row.villa.owner_id===current.owner_id&&row.villa.status==='approved'&&Array.isArray(row.media))return {...row.villa,qr:current.qr,expires:current.expires,_approvedSnapshot:row,photo_url:publicCover(row.villa)};
+   return {...current,status:'pending',photo_url:''};
+  }
   return {...current,photo_url:publicCover(current)};
  }
  // Latest owner policy: an unapproved draft has no publicly approved projection.
@@ -33,10 +40,48 @@ export async function resolvePublicQr(db,qr,options={}){
  return published?.status==="approved"?published:includeInactive&&published?.qr&&!isProductionCleanupTestListing(published)&&["pending","changes","rejected"].includes(published.status)?published:null
 }
 export async function publishedVillas(db,options){
- const [current,rows,blocked]=await Promise.all([db.prepare("SELECT * FROM villas WHERE qr IS NOT NULL ORDER BY created DESC,id DESC").all(),db.prepare("SELECT key,value FROM system_settings WHERE key LIKE 'villa_approved:%' OR key='public_demo_villas_visible' OR key LIKE 'villa_archive:%'").all(),db.prepare("SELECT DISTINCT villa_id FROM invoices WHERE status='paid' AND payment_status='FAILED'").all()])
- const visible=demoVillasVisibleValue(rows.find(row=>row.key===demoVillaVisibilityKey))
- const context={archived:new Set(rows.filter(r=>r.key.startsWith('villa_archive:')&&JSON.parse(r.value).state==='ARCHIVED').map(r=>r.key.slice('villa_archive:'.length))),snapshots:new Map(rows.filter(row=>row.key.startsWith('villa_approved:')).map(r=>[r.key.slice('villa_approved:'.length),JSON.parse(r.value)])),holds:new Set(blocked.map(r=>r.villa_id))}
- return (await Promise.all(current.map(v=>publicRevision(db,v,context,options)))).filter(v=>v?.status==="approved" && (visible || !isDemoVilla(v)) && !isAllocatedTestListing(v))
+ const result=[];
+ for await (const batch of publishedVillaBatches(db,options)) result.push(...batch);
+ return result;
+}
+
+// Seek by the same two fields used for display. Hidden rows never consume the caller's result limit.
+export async function* publishedVillaBatches(db,options,initialSize=100){
+ const config=options?.phase2Config;
+ let cursor,grantsByOwner;
+ let batchSize=initialSize;
+ const demoFlag=await db.prepare('SELECT value FROM system_settings WHERE key=?').get(demoVillaVisibilityKey);
+ const showDemo=demoVillasVisibleValue(demoFlag);
+ while(true){
+  const filter=cursor?' AND (created,id) < (?,?)':'';
+  const params=cursor?[cursor.created,cursor.id,batchSize]:[batchSize];
+  const current=await db.prepare("SELECT * FROM villas WHERE status='approved' AND qr IS NOT NULL"+filter+" ORDER BY created DESC,id DESC LIMIT ?").all(...params);
+  if(!current.length)return;
+  const ids=current.map(v=>v.id);
+  const [settings,blocked]=await Promise.all([
+   selectByIds(db,'SELECT key,value FROM system_settings WHERE key',ids.flatMap(id=>['villa_approved:'+id,'villa_archive:'+id])),
+   selectByIds(db,"SELECT DISTINCT villa_id FROM invoices WHERE status='paid' AND payment_status='FAILED' AND villa_id",ids)
+  ]);
+  const context={archived:new Set(),snapshots:new Map(),holds:new Set(blocked.map(row=>row.villa_id))};
+  for(const {key,value} of settings){
+   if(key.startsWith('villa_approved:'))context.snapshots.set(key.slice('villa_approved:'.length),JSON.parse(value));
+   else if(JSON.parse(value).state==='ARCHIVED')context.archived.add(key.slice('villa_archive:'.length));
+  }
+  if(config?.phase2Enabled){
+   if(!grantsByOwner){
+    requirePhase2(config);
+    requirePhase2Database(db,config);
+    grantsByOwner=Map.groupBy(await readEnvironmentGrants(db),grant=>grant.userId);
+   }
+   const subscriptions=await selectByIds(db,'SELECT owner_id,expires,lifecycle FROM subscriptions WHERE owner_id',current.map(v=>v.owner_id));
+   context.visibility=await batchPaidQrVisibility(db,current,config,grantsByOwner,new Map(subscriptions.map(row=>[row.owner_id,row])));
+  }
+  const projected=await Promise.all(current.map(v=>publicRevision(db,v,context,options)));
+  yield projected.filter(v=>v?.status==='approved' && (showDemo || !isDemoVilla(v)) && !isAllocatedTestListing(v));
+  if(current.length<batchSize)return;
+  cursor=current.at(-1);
+  batchSize=Math.min(batchSize*2,100);
+ }
 }
 export async function rememberQr(db,villa){
  if(!villa?.qr)return

@@ -1,15 +1,76 @@
 import {assertPhase2OrderTerms} from './phase2-finance.mjs';
-import {phase2VillaGrants,selectedPhase2GrantRecord,grantState} from './phase2-grants.mjs';
-import {requirePhase2,requirePhase2Database} from './phase2-policy.mjs';
-// Read-only projection: never rotates QR or mutates history. Latest business rule supersedes old opt-in scope.
-export async function paidQrVisibility(db,villa,config){
- if(!villa||config?.phase2Enabled!==true)return {scoped:false,visible:true,reason:'EXISTING_POLICY_RETAINED'};
- requirePhase2(config);requirePhase2Database(db,config);
- const grants=await phase2VillaGrants(db,villa),now=config.phase2Clock?.()??Date.now();
- if(grants.length){const selected=await selectedPhase2GrantRecord(db,villa,now);let valid=true;if(selected?.orderId){try{const row=await db.prepare('SELECT value FROM system_settings WHERE key=?').get('phase2:v1:order:'+selected.orderId),o=row&&JSON.parse(row.value);assertPhase2OrderTerms(o);valid=o.status==='succeeded'&&o.grantId===selected.id&&o.userId===villa.owner_id&&o.villaId===villa.id&&o.packageId===selected.packageId&&o.environment===selected.environment;if(selected.source==='COMPANY_APPROVED_ORDER')valid=valid&&o.companyStatus==='APPROVED'&&o.companyDecidedAt===selected.startsAt&&o.companyDecidedBy===selected.approvedBy&&Date.parse(selected.endsAt)-Date.parse(selected.startsAt)===30*86400000;}catch{valid=false;}}const active=valid&&selected&&Number.isFinite(Date.parse(selected.startsAt))&&Number.isFinite(Date.parse(selected.endsAt))&&grantState(selected,now)==='ACTIVE';return {scoped:true,visible:Boolean(active),reason:active?'ENTITLEMENT_ACTIVE':'ENTITLEMENT_INACTIVE'};}
- // Existing real legacy expiry still gates public information; no legacy records are migrated.
- const sub=await db.prepare('SELECT expires,lifecycle FROM subscriptions WHERE owner_id=?').get(villa.owner_id);
- const expiry=sub?.expires||villa.expires;
- if(expiry){const active=Number.isFinite(Date.parse(expiry))&&now<Date.parse(expiry)&&!['SUSPENDED','CANCELLED'].includes(sub?.lifecycle);return {scoped:true,visible:active,reason:active?'LEGACY_ACTIVE':'LEGACY_EXPIRED'};}
- return {scoped:true,visible:false,reason:'NO_CONFIRMED_ENTITLEMENT'};
+import {grantApplies, grantState, phase2VillaGrants, selectGrantForVilla} from './phase2-grants.mjs';
+import {requirePhase2, requirePhase2Database} from './phase2-policy.mjs';
+import {selectByIds} from './villa-read-context.mjs';
+
+function legacyVisibility(villa, subscription, now) {
+  const expiry = subscription?.expires || villa.expires;
+  if (!expiry) return {scoped:true, visible:false, reason:'NO_CONFIRMED_ENTITLEMENT'};
+  const visible = now < Date.parse(expiry) && !['SUSPENDED','CANCELLED'].includes(subscription?.lifecycle);
+  return {scoped:true, visible, reason:visible ? 'LEGACY_ACTIVE' : 'LEGACY_EXPIRED'};
+}
+
+function validOrder(grant, villa, row) {
+  try {
+    const order = JSON.parse(row.value);
+    assertPhase2OrderTerms(order);
+    if (order.status !== 'succeeded' || order.grantId !== grant.id || order.userId !== villa.owner_id ||
+        order.villaId !== villa.id || order.packageId !== grant.packageId || order.environment !== grant.environment) return false;
+    if (grant.source !== 'COMPANY_APPROVED_ORDER') return true;
+    return order.companyStatus === 'APPROVED' && order.companyDecidedAt === grant.startsAt &&
+      order.companyDecidedBy === grant.approvedBy && Date.parse(grant.endsAt) - Date.parse(grant.startsAt) === 30*86400000;
+  } catch {
+    return false;
+  }
+}
+
+function managedVisibility(grant, villa, orderRow, now) {
+  const visible = Boolean(grant && Number.isFinite(Date.parse(grant.startsAt)) &&
+    Number.isFinite(Date.parse(grant.endsAt)) && grantState(grant,now) === 'ACTIVE' &&
+    (!grant.orderId || validOrder(grant,villa,orderRow)));
+  return {scoped:true, visible, reason:visible ? 'ENTITLEMENT_ACTIVE' : 'ENTITLEMENT_INACTIVE'};
+}
+
+export async function paidQrVisibility(db,villa,config) {
+  if (!villa || config?.phase2Enabled !== true) return {scoped:false,visible:true,reason:'EXISTING_POLICY_RETAINED'};
+  requirePhase2(config);
+  requirePhase2Database(db,config);
+  const grants = await phase2VillaGrants(db,villa);
+  const now = config.phase2Clock?.() ?? Date.now();
+  if (!grants.length) {
+    const sub = await db.prepare('SELECT expires,lifecycle FROM subscriptions WHERE owner_id=?').get(villa.owner_id);
+    return legacyVisibility(villa,sub,now);
+  }
+  const selection = await db.prepare('SELECT value FROM system_settings WHERE key=?').get('phase2:v1:selection:'+villa.id);
+  const grant = selectGrantForVilla(grants,selection,villa,now);
+  const order = grant?.orderId && await db.prepare('SELECT value FROM system_settings WHERE key=?').get('phase2:v1:order:'+grant.orderId);
+  return managedVisibility(grant,villa,order,now);
+}
+
+// Only the selected order is needed to validate each grant. Keep these reads within one listing request.
+export async function batchPaidQrVisibility(db,villas,config,grantsByOwner,subscriptions) {
+  requirePhase2(config);
+  requirePhase2Database(db,config);
+  const now = config.phase2Clock?.() ?? Date.now();
+  const result = new Map();
+  const managed = [];
+  for (const villa of villas) {
+    const grants = (grantsByOwner.get(villa.owner_id) || []).filter(g=>grantApplies(g,villa));
+    if (grants.length) managed.push({villa,grants});
+    else result.set(villa.id,legacyVisibility(villa,subscriptions.get(villa.owner_id),now));
+  }
+  const prefix = 'SELECT key,value FROM system_settings WHERE key';
+  const selections = await selectByIds(db,prefix,managed.map(({villa})=>'phase2:v1:selection:'+villa.id));
+  const selectionByKey = new Map(selections.map(row=>[row.key,row]));
+  const selected = managed.map(({villa,grants})=>({
+    villa,
+    grant:selectGrantForVilla(grants,selectionByKey.get('phase2:v1:selection:'+villa.id),villa,now)
+  }));
+  const orderKeys = selected.filter(({grant})=>grant?.orderId).map(({grant})=>'phase2:v1:order:'+grant.orderId);
+  const orders = await selectByIds(db,prefix,orderKeys);
+  const orderByKey = new Map(orders.map(row=>[row.key,row]));
+  for (const {villa,grant} of selected) {
+    result.set(villa.id,managedVisibility(grant,villa,orderByKey.get('phase2:v1:order:'+grant?.orderId),now));
+  }
+  return result;
 }

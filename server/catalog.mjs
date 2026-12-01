@@ -164,7 +164,7 @@ export async function trustDto(db, villa, context, options) {
   const archived=JSON.parse(settings.get("villa_archive:"+villa.id)?.value||"null")?.state==="ARCHIVED";
   const qrStatus = archived?"INACTIVE":accountSuspended ? "SUSPENDED" : ["SUSPENDED","INACTIVE"].includes(override?.value) ? override.value : qrState(villa, effectiveSubscription, Date.now(), {...options,grandfatheredBasic,graceLedger,gracePolicy})
   const actual = qrStatus === "ACTIVE" ? villa.verification_level : "REGISTERED"
-  const continuity=['ACTIVE','EXPIRED'].includes(qrStatus)&&await phase2PublicContinuity(db,villa,options?.phase2Config);
+  const continuity=qrStatus==='EXPIRED'&&await phase2PublicContinuity(db,villa,options?.phase2Config);
   return {
     ...(options?.phase2Config?.phase2Enabled?{publicQrStatus:continuity?'ACTIVE':qrStatus}:{}),
     qrStatus,archived,

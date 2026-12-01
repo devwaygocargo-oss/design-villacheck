@@ -7,6 +7,68 @@ import {monthlyQuote,assertPhase2OrderTerms,inclusiveSatang} from '../../server/
 import {permissionForRequest,businessPermissions} from '../../server/business-permissions.mjs';
 import {publicPackageVideoAllowed} from '../../server/phase2-latest-decisions.mjs';
 const DAY=86400000;
+test('Listing four legacy villas in one batch uses no more reads than listing one', async t => {
+ const f=await fixture();
+ t.after(f.close);
+ const prepare=f.db.prepare.bind(f.db);
+ let reads=0;
+ f.db.prepare=sql=>{
+  const statement=prepare(sql);
+  for(const method of ['get','all']){
+   const execute=statement[method];
+   statement[method]=(...args)=>{reads++;return execute(...args);};
+  }
+  return statement;
+ };
+ const list=async expectedCount=>{
+  reads=0;
+  const response=await f.expect('/public/villas');
+  assert.equal(response.villas.length,expectedCount);
+  return reads;
+ };
+ await f.db.prepare("UPDATE villas SET status='pending' WHERE id<>?").run(f.villas[0].id);
+ const one=await list(1);
+ await f.db.prepare("UPDATE villas SET status='approved'").run();
+ const four=await list(4);
+ assert(four<=one,`Listing grew from ${one} to ${four} database reads`);
+});
+
+test('Directory limit counts visible province matches across tied creation times and refreshes membership on the next request', async t => {
+ const f = await fixture();
+ t.after(f.close);
+ const [expired, suspended, elsewhere, match] = await f.db.prepare(
+  'SELECT id FROM villas ORDER BY created DESC,id DESC'
+ ).all();
+ await f.db.prepare('UPDATE villas SET expires=? WHERE id=?').run(new Date(f.now()).toISOString(),expired.id);
+ await f.db.prepare('INSERT INTO system_settings(key,value) VALUES (?,?)').run('villa_qr:'+suspended.id,'SUSPENDED');
+ await f.db.prepare('UPDATE villas SET province=? WHERE id=?').run('เชียงใหม่',elsewhere.id);
+ const path='/public/villas?province='+encodeURIComponent('ภูเก็ต');
+ const list=async url=>(await f.expect(url)).villas;
+ const all=await list(path);
+ assert.deepEqual(all.map(v=>v.id),[match.id]);
+ assert.deepEqual(await list(path+'&limit=1'),all);
+ await f.db.prepare('DELETE FROM system_settings WHERE key=?').run('villa_qr:'+suspended.id);
+ assert.deepEqual((await list(path+'&limit=1')).map(v=>v.id),[suspended.id]);
+ assert.deepEqual((await list(path)).map(v=>v.id),[suspended.id,match.id]);
+});
+
+test('Directory filters the approved snapshot and validates the selected order on every request', async t => {
+ const f=await setup(t);
+ const v=f.villas[1];
+ const approved=await activate(f,v);
+ await f.db.prepare('UPDATE villas SET province=? WHERE id=?').run('เชียงใหม่',v.id);
+ const query=province=>'/public/villas?province='+encodeURIComponent(province);
+ assert((await f.expect(query(v.province))).villas.some(item=>item.id===v.id));
+ assert(!(await f.expect(query('เชียงใหม่'))).villas.some(item=>item.id===v.id));
+ const key='phase2:v1:order:'+approved.id;
+ const row=await f.db.prepare('SELECT value FROM system_settings WHERE key=?').get(key);
+ const differentOwner={...JSON.parse(row.value),userId:f.users.foreign.id};
+ await f.db.prepare('UPDATE system_settings SET value=? WHERE key=?').run(JSON.stringify(differentOwner),key);
+ assert(!(await f.expect('/public/villas')).villas.some(item=>item.id===v.id));
+ await f.db.prepare('UPDATE system_settings SET value=? WHERE key=?').run(row.value,key);
+ assert((await f.expect('/public/villas')).villas.some(item=>item.id===v.id));
+});
+
 async function setup(t){const f=await fixture();t.after(f.close);await f.setPolicy({...approvedTestBilling,vatBasisPoints:700,vatMode:'EXCLUSIVE',paidStartRule:'COMPANY_APPROVAL'});return f;}
 const decide=(f,o,decision='APPROVED',session=f.sessions.admin)=>f.request('/phase2/company-decisions',{orderId:o.id,revision:o.companyRevision,decision,reason:'Synthetic authorized company review'},session);
 async function activate(f,v,plan='starter'){const {order}=await f.buy(v,plan);const paid=(await f.settle(order,'succeeded')).order;const r=await decide(f,paid);assert.equal(r.status,200,JSON.stringify(r.body));return r.body.order;}
