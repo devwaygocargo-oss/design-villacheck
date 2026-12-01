@@ -39,7 +39,12 @@ export function isPublicNavigation(item) {
  * @returns {T[]}
  */
 export function publicNavigation(items) {
-  const rows=items.filter(isPublicNavigation).map(item=>item.href==="#page=contact"?{...item,visible:true}:item);
+  const rows=items.filter(isPublicNavigation).map(item=>{
+    if(item.id==="scan" && item.label==="ตรวจสอบก่อนโอน" && item.href==="#page=scan"){
+      return {...item,href:"#page=user-precheck"};
+    }
+    return item.href==="#page=contact"?{...item,visible:true}:item;
+  });
   if(!rows.some(item=>item.href==="#page=contact")){
     let id="contact";while(rows.some(item=>item.id===id))id+="-link";
     const contact={id,label:"ติดต่อเรา",href:"#page=contact",visible:true};

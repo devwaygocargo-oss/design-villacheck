@@ -9,5 +9,5 @@ export default function HomeMarketingImage({ kind, src, className,alt }: { kind:
   const fallback = homeMarketingMedia[kind];
   const custom = src && !src.startsWith("/demo/") && src !== "/villa-placeholder.svg";
   const image = custom && failed !== src ? src : fallback.src;
-  return <img className={className} src={image} alt={alt||fallback.alt} width={900} height={600} loading="lazy" decoding="async" onError={() => { if (image !== fallback.src) setFailed(image); }} />;
+  return <img className={className} src={image} alt={alt??fallback.alt} width={900} height={600} loading="lazy" decoding="async" onError={() => { if (image !== fallback.src) setFailed(image); }} />;
 }

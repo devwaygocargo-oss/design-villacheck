@@ -2,19 +2,24 @@ import {useEffect, useState} from "react";
 import {api} from "./api";
 import {onPublicVillaRefresh} from "./publicVillaRefresh";
 import {publishedProvinces} from "./publishedProvinces";
-import {usePresentation} from "./cms";
 
-export default function usePublishedProvinces() {
-  const presentation = usePresentation();
-  const [provinces, setProvinces] = useState<string[]>([]);
-  const [refresh, setRefresh] = useState(0);
-  useEffect(() => onPublicVillaRefresh(() => setRefresh(value => value + 1)), []);
+type ProvinceRow = {province: string; qrStatus: string; isDemo?: boolean};
+
+export default function usePublishedProvinces(completeSample?: readonly ProvinceRow[]) {
+  const [rows, setRows] = useState<ProvinceRow[]>([]);
   useEffect(() => {
+    if (completeSample !== undefined) return;
     let active = true;
-    void api<{villas: {province: string; qrStatus: string}[]}>("/public/villas")
-      .then(data => { if (active) setProvinces(publishedProvinces(data.villas)); })
-      .catch(() => { if (active) setProvinces([]); });
-    return () => { active = false; };
-  }, [refresh]);
-  return publishedProvinces(provinces.map(province => ({province, qrStatus:"ACTIVE"})), presentation.provinces);
+    let sequence = 0;
+    const load = () => {
+      const request = ++sequence;
+      void api<{villas: ProvinceRow[]}>("/public/villas?view=selector").then(data => {
+        if (active && request === sequence) setRows(data.villas);
+      }).catch(() => {if (active && request === sequence) setRows([]);});
+    };
+    load();
+    const unsubscribe = onPublicVillaRefresh(load);
+    return () => {active = false; unsubscribe();};
+  }, [completeSample]);
+  return publishedProvinces((completeSample ?? rows).filter(villa => !villa.isDemo));
 }

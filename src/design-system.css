@@ -43,12 +43,11 @@ textarea { font-size: inherit; }
 :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 :lang(th) :is(.kicker, .eyebrow) { letter-spacing: normal; }
 .app .primary-button, .primary-button, .login-submit,
-.shortcut-search button, .villa-discovery-message button {
+.shortcut-search button {
   background: var(--action); color: var(--on-action); border-color: var(--action);
 }
 .app .primary-button:hover:not(:disabled), .primary-button:hover:not(:disabled),
-.login-submit:hover:not(:disabled), .shortcut-search button:hover:not(:disabled),
-.villa-discovery-message button:hover:not(:disabled) {
+.login-submit:hover:not(:disabled), .shortcut-search button:hover:not(:disabled) {
   background: var(--action-hover); border-color: var(--action-hover); color: var(--on-action);
 }
 .primary-button:disabled, .login-submit:disabled { opacity: .55; cursor: not-allowed; }
@@ -60,16 +59,15 @@ textarea { font-size: inherit; }
 .merchant-steps span, .free-period-banner, .subscription-selection,
 .approved-villa-social, .villa-entitlements, .cms-banner-table .is-selected,
 .account-dropdown button:hover, .account-dropdown button:focus-visible,
-.gallery-picker:hover, .home-feature-merchant, .home-news-art,
-.home-newsletter, .home-villa-discovery, .villa-discovery-message {
+.gallery-picker:hover, .home-feature-merchant, .home-villa-discovery {
   background: var(--surface-secondary); color: var(--text-primary); border-color: var(--border-neutral);
 }
 .hero, .destination-map, .province-map, .premium-pricing { background: var(--surface-secondary); }
 .home-feature-copy h2, .home-feature-copy ul, .home-merchant-tools span,
-.home-feature-copy li > svg, .home-news-art, .villa-discovery-controls button { color: var(--text-primary); }
-.home-feature-copy > p, .banner-search p, .villa-discovery-head p,
+.home-feature-copy li > svg { color: var(--text-primary); }
+.home-feature-copy > p, .banner-search p,
 .shortcut-search-hint, .shortcut-search-hint button { color: var(--text-secondary); }
-.home-merchant-tools span, .home-news-card { border-color: var(--border-neutral); }
+.home-merchant-tools span { border-color: var(--border-neutral); }
 .home-shortcuts { background: var(--surface); color: var(--text-primary); }
 .shortcut-search { background: var(--surface-secondary); border-color: var(--border-neutral); }
 .shortcut-search input { color: var(--text-primary); }
@@ -91,16 +89,7 @@ textarea { font-size: inherit; }
 /* Status/approval badges, warning/error notices, and provider logos keep their semantic palettes. */
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 /* Neutral editorial/navigation accents, separate from semantic status badges. */
-.home-news { background: var(--surface-secondary); color: var(--text-primary); }
-.home-news-all, .home-news-read, .home-news-tag, .home-news-controls button,
-.villa-discovery-all, .villa-discovery-heading h2 { color: var(--text-primary); }
-.home-news-heading p, .home-news-body p, .home-news-count,
-.villa-discovery-heading p, .villa-discovery-controls { color: var(--text-secondary); }
 .home-feature-image { background: var(--surface-secondary); }
-.villa-discovery-skeleton > span { background: var(--border-neutral); }
-.villa-discovery-skeleton > div {
-  background-image: linear-gradient(110deg, var(--border-neutral) 25%, var(--surface-secondary) 45%, var(--border-neutral) 65%);
-}
 .app :where(button, a, input, select, textarea, summary, [tabindex]:not(:is(h1, h2)[tabindex="-1"])):focus-visible,
 .portal :where(button, a, input, select, textarea, summary, [tabindex]:not(:is(h1, h2)[tabindex="-1"])):focus-visible {
   outline: 3px solid var(--focus-ring); outline-offset: 3px;
@@ -142,7 +131,7 @@ textarea:not(.standalone-field) {
 .demo-empty-gallery { margin:16px 0;max-width:720px; }
 .demo-empty-gallery img { width:100%;height:auto;border-radius:12px; }
 .demo-empty-gallery figcaption { font-size:12px;padding:8px;color:var(--text-primary,#171717);background:var(--surface-muted,#f5f5f5); }
-.card-image:has(img[data-demo-image="true"])::after,.merchant-cover:has(img[data-demo-image="true"])::after,.discovery-villa-photo:has(img[data-demo-image="true"])::after { content:"ภาพประกอบ DEMO";position:absolute;bottom:8px;right:8px;padding:4px 8px;border-radius:4px;background:#111e;color:#fff;font-size:11px;pointer-events:none; }
+.card-image:has(img[data-demo-image="true"])::after,.merchant-cover:has(img[data-demo-image="true"])::after { content:"ภาพประกอบ DEMO";position:absolute;bottom:8px;right:8px;padding:4px 8px;border-radius:4px;background:#111e;color:#fff;font-size:11px;pointer-events:none; }
 
 /* Master status corner ribbon */
 :root{--review-pending:#64748b;--review-reviewing:#2563eb;--review-changes:#d97706;--review-approved:#15803d;--review-rejected:#dc2626;}
@@ -164,7 +153,7 @@ textarea:not(.standalone-field) {
 
 /* Public approval ribbon belongs to the cover only; controls stay outside it. */
 .villa-photo-cover{position:relative;overflow:hidden;isolation:isolate}
-.card-image>.status-corner-ribbon,.discovery-villa-photo>.status-corner-ribbon{pointer-events:none}
+.card-image>.status-corner-ribbon{pointer-events:none}
 
 /* Compact mobile indicators; transparent targets stay at least 24 × 32px. */
 @media (max-width: 640px) {
@@ -239,9 +228,7 @@ textarea:not(.standalone-field) {
 .home-discovery .shortcut-item:focus-visible { outline-color: var(--focus-ring); }
 .home-discovery .shortcut-icon, .home-discovery .shortcut-item:hover .shortcut-icon { width: 23px; height: 23px; border: 0; background: none; box-shadow: none; color: inherit; transform: none; }
 .home-discovery .shortcut-icon :is(svg, img) { width: 21px; height: 21px; }
-.home-discovery :is(.shortcut-label, .shortcut-search-hint), .province-section .province-chips button { font-size: 13px; }
-.province-section .province-chips button { min-height: 44px; }
-.discovery-villa-body small { color: var(--text-secondary); font-size: 13px; }
+.home-discovery :is(.shortcut-label, .shortcut-search-hint) { font-size: 13px; }
 .public-footer .footer-grid :is(button, small), .public-footer .footer-grid > div:not(.footer-brand) > a, .public-footer .footer-bottom :is(button, span) { color: rgb(255 255 255 / 82%); font-size: 13px; opacity: 1; }
 .public-footer :is(a, button):focus-visible { outline-color: white; }
 
@@ -277,9 +264,7 @@ textarea:not(.standalone-field) {
 }
 
 /* Application chrome and task surfaces share the CI palette. Campaign artwork has its own palette. */
-:where(.header, .public-footer, .home-shortcuts, .timeline-head, .home-service-body, .province-copy,
-       .home-news, .villa-discovery-heading, .villa-discovery-controls, .villa-discovery-message,
-       .discovery-villa-body, .scan-page, .auth-page, .login-screen, .flow-card, .vc-legal-page,
+:where(.header, .public-footer, .home-shortcuts, .timeline-head, .home-service-body, .scan-page, .auth-page, .login-screen, .flow-card, .vc-legal-page,
        .page-hero, .filter-panel, .directory-results, .info-body, .public-contact-page, .public-help,
        .vc-property-profile, .vc-property-mobile-action, .guest-precheck, .registry-precheck,
        .portal-page:not(:has(.cms-browser-preview)), .merchant-panel:not(:has(.cms-browser-preview), .cms-browser-preview *),
@@ -308,12 +293,9 @@ textarea:not(.standalone-field) {
 .header .nav nav button:is(:hover, .active) { color: var(--ci-navy); }
 .header .nav nav button.active::after { background: var(--ci-blue); }
 .header .nav nav.mobile-open button:is(:hover, .active) { background: var(--ci-ice); }
-.home-shortcuts .home-search-title, .villa-discovery-heading h2, .home-news-heading h2 { color: var(--ci-navy); }
-.home-discovery .shortcut-item, .home-news-all, .home-news-read, .villa-discovery-all,
-.discovery-villa-meta > span:last-child { color: var(--ci-link); }
+.home-shortcuts .home-search-title { color: var(--ci-navy); }
+.home-discovery .shortcut-item { color: var(--ci-link); }
 .home-discovery .shortcut-item:hover { color: var(--ci-navy); }
-.home-news-controls button, .villa-discovery-controls button { color: var(--ci-link); border-color: var(--ci-border); }
-.discovery-villa-location, .discovery-villa-english, .discovery-villa-meta { color: var(--ci-muted); }
 .scan-page { background-color: var(--ci-navy); }
 .scan-page .light-kicker { color: var(--ci-cyan); }
 .scan-page .gallery-picker { background: var(--ci-ice); color: var(--ci-navy); border-color: var(--ci-field-border); }

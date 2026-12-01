@@ -87,7 +87,7 @@ const initialCmsDefaults = {
       href: "#page=directory",
       visible: true,
     },
-    { id: "scan", label: "ตรวจสอบก่อนโอน", href: "#page=scan", visible: true },
+    { id: "scan", label: "ตรวจสอบก่อนโอน", href: "#page=user-precheck", visible: true },
     {
       id: "report",
       label: "แจ้งปัญหา",

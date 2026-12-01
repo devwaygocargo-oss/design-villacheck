@@ -47,7 +47,7 @@ async function startBuiltApp(t) {
   assert.fail('Candidate did not start on loopback\n' + (error || log));
 }
 
-async function publicMocks(context, origin, cmsGate) {
+async function publicMocks(context, origin, cmsGate, {villas = [], home = cmsDefaults.home, navigation = cmsDefaults.navigation} = {}) {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort('blockedbyclient');
@@ -57,9 +57,9 @@ async function publicMocks(context, origin, cmsGate) {
         await cmsGate;
         return route.fulfill({json: {
           revision: 1,
-          content: {...cmsDefaults, site: {...cmsDefaults.site, name: cmsName, description: 'Alternate CMS description'}},
+          content: {...cmsDefaults, home, navigation, site: {...cmsDefaults.site, name: cmsName, description: 'Alternate CMS description'}},
         }});
-      case '/api/public/villas': return route.fulfill({json: {villas: []}});
+      case '/api/public/villas': return route.fulfill({json: {villas}});
       case '/api/public/advertisements': return route.fulfill({json: {advertisements: []}});
       case '/api/config': return route.fulfill({json: {}});
       default: return route.fulfill({status: 401, json: {error: 'Synthetic guest'}});
@@ -146,4 +146,67 @@ test('built homepage preserves its exact metadata through CMS hydration and brow
       }
     });
   }
+});
+
+test('homepage lookup routes names, registry references and private numbers to their proper destinations', {timeout: 60_000}, async t => {
+  const origin = await startBuiltApp(t);
+  const browser = await chromium.launch({channel: 'chrome', headless: true});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const legacyNavigation = [{id: 'scan', label: 'ตรวจสอบก่อนโอน', href: '#page=scan', visible: true}];
+  await publicMocks(context, origin, Promise.resolve(), {navigation: legacyNavigation});
+  const page = await context.newPage();
+  const input = page.getByRole('searchbox');
+  const qr = 'VC-home-fixture';
+  for (const [value, expected] of [
+    ['ชื่อวิลล่า', url => url.pathname === '/search' && url.searchParams.get('q') === 'ชื่อวิลล่า'],
+    [qr, url => url.hash.includes('page=verify') && url.hash.includes(qr)],
+    [origin + '/villa/example~' + qr, url => url.hash.includes('page=verify') && url.hash.includes(qr)],
+    ['012-345-6789', url => url.hash.includes('page=user-precheck') && !/012|345|6789/.test(url.search + url.hash)],
+  ]) {
+    await page.goto(origin);
+    await input.fill(value);
+    await input.press('Enter');
+    await page.waitForURL(expected);
+  }
+  await page.goto(origin);
+  await input.fill('VC-');
+  await input.press('Enter');
+  await page.getByRole('alert').filter({hasText: 'อ่านลิงก์หรือรหัสนี้ไม่ได้'}).waitFor();
+  assert.equal(await input.getAttribute('aria-invalid'), 'true');
+  await page.locator('header nav').getByRole('button', {name: 'ตรวจสอบก่อนโอน'}).click();
+  await page.waitForURL(url => url.hash.includes('page=user-precheck'));
+});
+
+test('homepage uses each published property once and only offers provinces with real properties', {timeout: 60_000}, async t => {
+  const origin = await startBuiltApp(t);
+  const browser = await chromium.launch({channel: 'chrome', headless: true});
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const row = {qrStatus: 'ACTIVE', nameEn: '', photoUrl: '', isDemo: false};
+  const villas = [
+    {...row, id: 'one', qr: 'VC-one', name: 'บ้านหนึ่ง', province: 'จันทบุรี'},
+    {...row, id: 'two', qr: 'VC-two', name: 'บ้านสอง', province: 'เชียงราย'},
+    {...row, id: 'demo', qr: 'VC-demo', name: 'บ้านตัวอย่าง', province: 'ภูเก็ต', isDemo: true},
+  ];
+  await publicMocks(context, origin, Promise.resolve(), {villas});
+  const page = await context.newPage();
+  const reads = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/public/villas') reads.push(url);
+  });
+  await page.goto(origin);
+  const featured = page.locator('.home-property-card');
+  await featured.getByText('บ้านหนึ่ง').waitFor();
+  const provinceLinks = page.getByRole('navigation', {name: 'ค้นหาตามจังหวัด'}).getByRole('link');
+  assert.deepEqual(await provinceLinks.allTextContents(), ['จันทบุรี', 'เชียงราย']);
+  for (const name of ['บ้านสอง', 'บ้านตัวอย่าง', 'บ้านหนึ่ง']) {
+    await page.getByRole('button', {name: 'ที่พักถัดไป'}).click();
+    await featured.getByText(name).waitFor();
+    assert.equal(await page.getByRole('main').getByRole('link', {name: new RegExp(name)}).count(), 1);
+  }
+  assert.ok(reads.length > 0 && reads.every(url => url.searchParams.has('limit')), 'The complete sample supplies the province links');
+  await provinceLinks.first().click();
+  await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('province') === 'จันทบุรี');
 });

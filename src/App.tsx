@@ -1,4 +1,5 @@
 import type {PublicDirectoryVilla} from "./propertyFacts";
+import Icon from "./Icon";
 import {markPublicScreen} from "./publicMetrics";
 import {trackQrScan} from "./qrScanTracking";
 import dynamic from "next/dynamic";
@@ -18,19 +19,15 @@ import DemoPhoto from "./DemoPhoto"
 import {onPublicVillaRefresh} from "./publicVillaRefresh";
 import {useCopy,usePresentation} from "./cms";
 import HomeLogoLink from "./HomeLogoLink";
-import HomeVillaShowcase from "./HomeVillaShowcase";
+import Home from "./HomePage";
 import FooterAd from "./FooterAd";
-import HomeNews from "./HomeNews";
 import {publicNavigation} from "../server/cms-home-config.mjs";
-import HomeShortcuts from "./HomeShortcuts";
 import {publicVillaHref, qrReference as parseQrReference} from "./qrReference";
 import {propertySearchHref, readPropertySearch, safePropertySearchReturn, type PropertySearch} from "./public-search";
-import HomeBanner from "./HomeBanner";
 import DemoNotice from "./DemoNotice";
-import { CmsProvider, CmsBlocks, useCms } from "./cms";
+import { CmsProvider, useCms } from "./cms";
 import type { Account } from "./merchantStore";
 import { api, ApiError, currentAccount, logout } from "./api";
-import ProvinceExplorer from "./ProvinceExplorer";
 import { usePageNavigation } from "./navigation";
 import { useEffect, useRef, useState } from "react";
 import type { BrowserQRCodeReader, IScannerControls } from "@zxing/browser";
@@ -58,63 +55,6 @@ const RegistryPrecheck = dynamic(() => import("./RegistryPrecheck"), { loading: 
 const GuestPrecheck = dynamic(() => import("./GuestPrecheck"), { loading: routeLoading });
 const UserRegistration = dynamic(() => import("./UserAccounts").then(module => module.UserRegistration), { loading: routeLoading });
 const UserProfile = dynamic(() => import("./UserAccounts").then(module => module.UserProfile), { loading: routeLoading });
-type IconName =
-  | "search"
-  | "pin"
-  | "users"
-  | "check"
-  | "shield"
-  | "arrow"
-  | "phone"
-  | "mail"
-  | "clock"
-  | "qr"
-  | "chart"
-  | "home"
-  | "wifi"
-  | "pool"
-  | "car"
-  | "kitchen"
-  | "bed"
-  | "info"
-  | "camera"
-  | "upload"
-  | "facebook"
-  | "instagram"
-  | "message"
-  | "menu"
-  | "close";
-
-function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
-  const paths: Record<IconName, React.ReactNode> = {
-    search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
-    pin: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
-    users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
-    check: <path d="m5 12 4 4L19 6" />,
-    shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-5" /></>,
-    arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
-    phone: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.63a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.85.3 1.73.5 2.63.62A2 2 0 0 1 22 16.92Z" />,
-    mail: <><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 7L2 7" /></>,
-    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-    qr: <><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 13h3M13 20h3" /></>,
-    chart: <><path d="M4 19V9M10 19V4M16 19v-7M22 19H2" /></>,
-    home: <><path d="m3 11 9-8 9 8" /><path d="M5 10v11h14V10M9 21v-7h6v7" /></>,
-    wifi: <><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0" /><circle cx="12" cy="20" r="1" /></>,
-    pool: <><path d="M2 15c2 0 2 2 4 2s2-2 4-2 2 2 4 2 2-2 4-2 2 2 4 2M2 20c2 0 2 2 4 2s2-2 4-2 2 2 4 2 2-2 4-2 2 2 4 2M7 15V5a3 3 0 0 1 6 0M7 10h6" /></>,
-    car: <><path d="M5 17h14l1-5-2-5H6l-2 5 1 5Z" /><circle cx="7" cy="18" r="2" /><circle cx="17" cy="18" r="2" /></>,
-    kitchen: <><path d="M6 3v8M3 3v5a3 3 0 0 0 6 0V3M6 11v10M16 3v18M16 3c4 2 5 8 0 10" /></>,
-    bed: <><path d="M3 20v-8h18v8M3 16h18M7 12V8h5a4 4 0 0 1 4 4" /></>,
-    info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7h.01" /></>,
-    camera: <><path d="M14.5 5 13 3h-2L9.5 5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4.5Z" /><circle cx="12" cy="12.5" r="4" /></>,
-    upload: <><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></>,
-    facebook: <path d="M14 8h4V3h-4a6 6 0 0 0-6 6v3H4v5h4v5h5v-5h4l1-5h-5V9a1 1 0 0 1 1-1Z" />,
-    instagram: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r=".5" fill="currentColor" /></>,
-    message: <><path d="M21 15a4 4 0 0 1-4 4H8l-5 3 1.7-5A7 7 0 0 1 3 12V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5Z" /><path d="M8 10h8M8 14h5" /></>,
-    menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
-    close: <><path d="m6 6 12 12M18 6 6 18" /></>,
-  };
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
-}
 
 function Badge({ pending = false, children = "ตรวจสอบข้อมูลแล้ว" }: { pending?: boolean; children?: React.ReactNode }) {
   return <span className={`badge ${pending ? "badge-pending" : ""}`}><span className="badge-icon"><Icon name={pending ? "clock" : "check"} size={12} /></span>{typeof children==="string"?uiText(children):children}</span>;
@@ -183,40 +123,6 @@ function VillaCard({villa,href,preview=false}: {villa:DirectoryVilla;href:string
       <div className="card-foot"><span><Icon name="clock" size={15} />{uiText("อัปเดตล่าสุด ")}{villa.updated}</span><span className="card-link-indicator" aria-hidden="true"><Icon name="arrow" size={18} /></span></div>
     </div>
   </a>;
-}
-
-function Home({ go, onSearch }: { go: (p: Page, item?: string) => void; onSearch: (query: string, province: string) => void }) {
-  const {home}=useCms();
-  const {locale}=usePublicLanguage();
-  const en=locale==="en";
-  const steps=[
-    {icon:"search", href:"/search", title:en?"Find or scan":"ค้นหาหรือสแกน", detail:en?"Use the property name, link or QR code you received.":"ใช้ชื่อที่พัก ลิงก์ หรือ QR ที่ได้รับ"},
-    {icon:"shield", href:"/#page=verification-standard", title:en?"Read the three checks":"อ่านผลตรวจ 3 เรื่อง", detail:en?"Review the property QR, owner and receiving account.":"ดูสถานะ QR ที่พัก ตัวตนเจ้าของ และบัญชีรับเงิน"},
-    {icon:"qr", href:"/#page=user-precheck", title:en?"Compare the account":"เทียบเลขบัญชี", detail:en?"Compare the number you received with the registry.":"เทียบเลขที่ได้รับกับทะเบียนของที่พัก"},
-  ] as const;
-  const visible=(id:string)=>home.sections.find(section=>section.id===id)?.visible!==false;
-  return <main className="vc-v2-home">
-    {visible("hero")&&<HomeShortcuts go={go} onSearch={onSearch}/>}
-    {visible("how")&&<section className="vc-v2-section container" id="how">
-      <h2>{en?"Check before paying in 3 steps":"ตรวจก่อนโอน ใน 3 ขั้น"}</h2>
-      <div className="vc-v2-steps">{steps.map(step=><a key={step.href} href={step.href}><span className="vc-v2-step-icon"><Icon name={step.icon} size={25}/></span><div><h3>{step.title}</h3><p>{step.detail}</p></div></a>)}</div>
-    </section>}
-    {visible("showcase")&&<HomeVillaShowcase onSearch={onSearch}/>}
-    {visible("provinces")&&<ProvinceExplorer onSearch={onSearch}/>}
-    {visible("qr")&&<section className="vc-v2-section container" aria-labelledby="vc-v2-meaning">
-      <h2 id="vc-v2-meaning">{en?"What the checks tell you":"ผลตรวจแต่ละเรื่องบอกอะไร"}</h2>
-      <dl className="vc-v2-meaning">
-        <div><dt>{en?"Property QR":"QR ที่พัก"}</dt><dd>{en?"Shows whether the property's registry code is active.":"บอกว่ารหัสทะเบียนที่พักยังใช้งานได้หรือไม่"}</dd></div>
-        <div><dt>{en?"Property owner":"ตัวตนเจ้าของ"}</dt><dd>{en?"Shows the status of the evidence submitted for review.":"บอกสถานะหลักฐานที่ส่งให้ทีมตรวจ"}</dd></div>
-        <div><dt>{en?"Receiving account":"บัญชีรับเงิน"}</dt><dd>{en?"Shows whether a record is on file and whether it has been verified.":"บอกว่ามีบัญชีในทะเบียน และยืนยันแล้วหรือยัง"}</dd></div>
-      </dl>
-      <p className="vc-v2-disclosure">{en?"Use the results alongside the official booking channel. VillaCheck does not guarantee a booking or receive payments for a property.":"ใช้ผลประกอบการตรวจช่องทางจองทางการ VillaCheck ไม่รับประกันการจองและไม่รับเงินแทนที่พัก"} <a href="/#page=verification-standard">{en?"Read the verification standard":"อ่านมาตรฐานการตรวจสอบ"}</a></p>
-    </section>}
-    {visible("merchant")&&<section className="container vc-v2-owner"><div><h2>{en?"Manage your property in VillaCheck":"ลงทะเบียนที่พักกับ VillaCheck"}</h2><p>{en?"Submit evidence for review and share your public property profile with a QR code.":"ส่งหลักฐานให้ทีมตรวจและแชร์หน้าโปรไฟล์ที่พักผ่าน QR ให้ลูกค้าตรวจสอบได้"}</p><a className="primary-button" href="/#page=owner-auth">{en?"Get started":"เริ่มต้นสำหรับเจ้าของที่พัก"}</a></div><ul><li>{en?"Add property information":"เพิ่มข้อมูลที่พัก"}</li><li>{en?"Submit documents for review":"ส่งเอกสารให้ทีมตรวจ"}</li><li>{en?"Share your property's QR":"แชร์ QR ของที่พัก"}</li></ul></section>}
-    {visible("news")&&<HomeNews go={go}/>}
-    <HomeBanner campaignsOnly/>
-    <div className="container"><CmsBlocks blocks={home.blocks}/></div>
-  </main>;
 }
 
 function Directory({ preview = false }: { preview?: boolean }) {
@@ -435,9 +341,18 @@ function ScanQr({ go, onVerified,preview=false }: { go: (p: Page, item?: string)
   </main>;
 }
 
-function Footer({go,account,unified=false}:{go:(p:Page,item?:string)=>void;account:Account|null;unified?:boolean}){
+function Footer({go,account,unified=false,home=false}:{go:(p:Page,item?:string)=>void;account:Account|null;unified?:boolean;home?:boolean}){
  const {text}=usePublicLanguage();
  const {site}=useCms(),presentation=usePresentation(),t=useCopy();
+ const [narrow,setNarrow]=useState(false);
+ useEffect(()=>{
+   if(!home)return;
+   const screen=window.matchMedia("(max-width: 760px)");
+   const resize=()=>setNarrow(screen.matches);
+   resize();
+   screen.addEventListener("change",resize);
+   return ()=>screen.removeEventListener("change",resize);
+ },[home]);
  if(!presentation.footerVisible)return null;
  const footerHref=(href:string)=>{
   if(href==="#page=login"&&account)return `/#page=${accountHome(account)}`;
@@ -447,8 +362,14 @@ function Footer({go,account,unified=false}:{go:(p:Page,item?:string)=>void;accou
  const footerColumns=presentation.footerColumns.filter(column=>column.visible).map(column=>({...column,links:column.links.filter(link=>link.visible
   && !/(?:(?:^|\/)admin(?:\/|[?#]|$)|(?:#|&)page=admin(?:-|&|$))/i.test(link.href)
   && !(unified&&/^#page=(?:owner-auth|owner-registration)(?:&|$)/.test(link.href)))})).filter(column=>column.links.length);
- return <footer className="public-footer"><div className="container footer-grid"><div className="footer-brand"><HomeLogoLink className="footer-logo" onNavigate={()=>go("home")} onDark/><div className="footer-social">{site.facebook&&<a aria-label="Facebook" href={site.facebook} target="_blank" rel="noopener noreferrer"><Icon name="facebook" size={16}/></a>}{site.instagram&&<a aria-label="Instagram" href={site.instagram} target="_blank" rel="noopener noreferrer"><Icon name="instagram" size={16}/></a>}{site.line&&<a aria-label="LINE" href={site.line} target="_blank" rel="noopener noreferrer"><Icon name="message" size={16}/></a>}</div></div>
- {footerColumns.map(column=><div key={column.id}><strong>{text(column.title)}</strong>{column.links.map(link=><a key={link.id} href={footerHref(link.href)} {...(link.href.startsWith("https:")?{target:"_blank",rel:"noopener noreferrer"}:{})}>{link.href==="#page=login"&&account&&link.label==="เข้าสู่ระบบ"?text(accountLabel(account)):text(link.label)}</a>)}</div>)}
+ return <footer className={home ? "public-footer home-footer" : "public-footer"}><div className="container footer-grid"><div className="footer-brand"><HomeLogoLink className="footer-logo" onNavigate={()=>go("home")} onDark/><div className="footer-social">{site.facebook&&<a aria-label="Facebook" href={site.facebook} target="_blank" rel="noopener noreferrer"><Icon name="facebook" size={16}/></a>}{site.instagram&&<a aria-label="Instagram" href={site.instagram} target="_blank" rel="noopener noreferrer"><Icon name="instagram" size={16}/></a>}{site.line&&<a aria-label="LINE" href={site.line} target="_blank" rel="noopener noreferrer"><Icon name="message" size={16}/></a>}</div></div>
+ {footerColumns.map(column=>{
+   const title=text(column.title);
+   const links=column.links.map(link=><a key={link.id} href={footerHref(link.href)} {...(link.href.startsWith("https:")?{target:"_blank",rel:"noopener noreferrer"}:{})}>{link.href==="#page=login"&&account&&link.label==="เข้าสู่ระบบ"?text(accountLabel(account)):text(link.label)}</a>);
+   if(!home||!narrow)return <div key={column.id}><strong>{title}</strong>{links}</div>;
+   if(column.links.length===1&&text(column.links[0].label)===title)return <div key={column.id} className="home-footer-direct">{links[0]}<Icon name="chevron-right" size={17}/></div>;
+   return <details className="home-footer-group" key={column.id}><summary>{title}<Icon name="chevron-down" size={17}/></summary><div>{links}</div></details>;
+ })}
  <div className="footer-support"><strong>{t("footer.support")}</strong><button onClick={()=>go("help")}>{t("footer.help")}</button><button onClick={()=>go("contact")}>{t("footer.contact")}</button>{site.email&&<a href={`mailto:${site.email}`}><Icon name="mail" size={14}/>{t("footer.email")}</a>}{site.phone&&<a href={`tel:${site.phone.replace(/[^+0-9]/g,"")}`}><Icon name="phone" size={14}/>{t("footer.phone")}</a>}<small>{text(site.hours)}</small></div></div>
  <div className="container footer-bottom"><span>© {new Date().getFullYear()} {site.name}. {t("footer.copyright")}</span><div><button onClick={()=>go("privacy")}>{t("footer.privacy")}</button><button onClick={()=>go("terms")}>{t("footer.terms")}</button></div></div></footer>;
 }
@@ -544,7 +465,7 @@ function AppContent() {
     page === "admin-archived-villas" ? <AdminArchivedVillas go={go}/> :
     ["admin-approved-villas","admin-subscriptions"].includes(page) ? <AdminApprovedVillas go={go}/> :
     ["admin-pending-villas","admin-owner-verification"].includes(page) ? <AdminPendingVillas go={go}/> :
-    page === "admin-cms" ? <AdminCms go={go} renderPreview={(target,reference)=><><Header page={target} go={()=>{}} account={null} preview/>{target==="directory"?<Directory preview/>:target==="scan"?<ScanQr go={()=>{}} onVerified={()=>{}} preview/>:target==="login"?<LoginPage go={()=>{}}/>:target==="owner-auth"?<LoginPage go={()=>{}} accountType="merchant"/>:target==="user-registration"?<UserRegistration go={()=>{}} reference=""/>:target==="owner-registration"?<OwnerRegistration go={()=>{}}/>:target==="verify"?(reference?<MerchantVerification go={()=>{}} reference={reference} preview/>:<p>กรอก QR ของที่พัก แล้วกดแสดงที่พัก</p>):target==="villa-report"?<PublicReportPage onSubmit={async()=>{}}/>:<PublicInfoPage page={target} go={()=>{}}/>}<Footer go={()=>{}} account={null}/></>} renderHome={<><Header page="home" go={()=>{}} account={null} preview/><Home go={()=>{}} onSearch={()=>{}}/><FooterAd/><Footer go={()=>{}} account={null}/></>}/> :
+    page === "admin-cms" ? <AdminCms go={go} renderPreview={(target,reference)=><><Header page={target} go={()=>{}} account={null} preview/>{target==="directory"?<Directory preview/>:target==="scan"?<ScanQr go={()=>{}} onVerified={()=>{}} preview/>:target==="login"?<LoginPage go={()=>{}}/>:target==="owner-auth"?<LoginPage go={()=>{}} accountType="merchant"/>:target==="user-registration"?<UserRegistration go={()=>{}} reference=""/>:target==="owner-registration"?<OwnerRegistration go={()=>{}}/>:target==="verify"?(reference?<MerchantVerification go={()=>{}} reference={reference} preview/>:<p>กรอก QR ของที่พัก แล้วกดแสดงที่พัก</p>):target==="villa-report"?<PublicReportPage onSubmit={async()=>{}}/>:<PublicInfoPage page={target} go={()=>{}}/>}<Footer go={()=>{}} account={null}/></>} renderHome={<><Header page="home" go={()=>{}} account={null} preview/><Home go={()=>{}} onSearch={()=>{}}/><FooterAd/><Footer go={()=>{}} account={null} home/></>}/> :
     ["admin-packages","admin-leads","admin-settings","admin-advertising","admin-reviews"].includes(page) ? <AdminBusiness page={page} go={go} /> :
     ["admin-users","admin-owners"].includes(page) ? <AdminAccounts role={page === "admin-users" ? "user" : "merchant"} go={go}/> :
     page === "user-profile" ? <UserProfile go={go}/> :
@@ -568,7 +489,7 @@ function AppContent() {
   if(!releaseConfigLoaded)return <main role="status">VillaCheck — กำลังตรวจสอบการเข้าถึง / Checking access…</main>;
   const restrictedPublicForm=internalAdminSetup&&!(publicUserAccess&&page==="user-registration")&&["owner-registration","user-registration","contact","villa-report"].includes(page);
   const visibleContent=restrictedPublicForm?<><div className="container" role="status"><p>{uiText("ส่วนนี้ยังไม่เปิดให้ใช้งาน")}</p></div><fieldset disabled style={{border:0,margin:0,padding:0,minWidth:0}}>{cmsContent}</fieldset></>:cmsContent;
-  return <div className={`app${showPublicHeader?" app-public-header":""}`} style={{"--cms-accent":site.accent} as React.CSSProperties}><LocaleValidation/>{showPublicHeader && <Header page={page} go={go} account={account} unified={unified} />}{!isAdminPage&&!isOwnerPage&&!isUserPage&&<DemoNotice/>}{isAdminPage&&page!=="admin-login"?<AdminAccess go={go}>{content}</AdminAccess>:visibleContent}{page==="home"&&<FooterAd/>}{showPublicFooter && <Footer go={go} account={account} unified={unified} />}</div>;
+  return <div className={`app${showPublicHeader?" app-public-header":""}`} style={{"--cms-accent":site.accent} as React.CSSProperties}><LocaleValidation/>{showPublicHeader && <Header page={page} go={go} account={account} unified={unified} />}{!isAdminPage&&!isOwnerPage&&!isUserPage&&<DemoNotice/>}{isAdminPage&&page!=="admin-login"?<AdminAccess go={go}>{content}</AdminAccess>:visibleContent}{page==="home"&&<FooterAd/>}{showPublicFooter && <Footer go={go} account={account} unified={unified} home={page==="home"} />}</div>;
 }
 
 export default function App() { return <BusinessReadinessProvider><CmsProvider><AppContent/></CmsProvider></BusinessReadinessProvider>; }
