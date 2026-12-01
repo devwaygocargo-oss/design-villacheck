@@ -24,11 +24,13 @@ export async function selectedPhase2Grant(db,villa,now){const g=await selectedPh
 
 // Missing key = no applicable grants. A present key with null = managed, but no valid selection.
 export async function selectedGrantsForVillas(db, villas, now, grantsByOwner) {
+  const result = new Map();
+  if (!grantsByOwner.size || !villas.length) return result;
   const applicable = grantsForBatch(villas,grantsByOwner);
+  if (!applicable.size) return result;
   const keys = Array.from(applicable.keys(), id=>'phase2:v1:selection:'+id);
   const rows = await selectByIds(db,'SELECT key,value FROM system_settings WHERE key',keys);
   const selections = new Map(rows.map(row=>[row.key,row]));
-  const result = new Map();
   for (const villa of villas) {
     const grants = applicable.get(villa.id);
     if (grants) result.set(villa.id,selectGrantForVilla(grants,selections.get('phase2:v1:selection:'+villa.id),villa,now));

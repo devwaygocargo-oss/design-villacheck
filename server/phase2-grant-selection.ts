@@ -42,6 +42,7 @@ export function selectGrantForVilla<T extends Grant>(
 export function grantsForBatch<T extends Grant>(villas: readonly VillaIdentity[], byOwner: ReadonlyMap<string, readonly T[]>) {
   const villaIdsByOwner = new Map<string, Set<string>>();
   for (const villa of villas) {
+    if (!byOwner.has(villa.owner_id)) continue;
     const ids = villaIdsByOwner.get(villa.owner_id);
     if (ids) ids.add(villa.id);
     else villaIdsByOwner.set(villa.owner_id, new Set([villa.id]));
