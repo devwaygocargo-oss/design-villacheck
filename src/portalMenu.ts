@@ -10,6 +10,7 @@ const menus: Record<PortalRole, Group[]> = {
     {id: "main", title: ["งานหลัก", "Daily work"], entries: [
       ["admin-dashboard", "ภาพรวมงาน", "Overview", "overview"],
       ["admin-pending-villas", "คิวตรวจเอกสาร", "Document queue", "files"],
+      ["admin-property-trust", "ผลตรวจก่อนโอน", "Pre-payment checks", "shield"],
       ["admin-tickets", "รายงานปัญหาและคำร้อง", "Reports and tickets", "message"],
     ]},
     {id: "properties", title: ["ทะเบียนที่พัก", "Property registry"], entries: [
@@ -33,7 +34,7 @@ const menus: Record<PortalRole, Group[]> = {
     ]},
     {id: "finance", title: ["การเงิน", "Finance"], entries: [
       ["admin-payments", "ตรวจการชำระเงิน", "Review payments", "card", "payments.review"],
-      ["admin-receiving-bank", "บัญชีรับเงิน", "Receiving accounts", "card", "bank.manage"],
+      ["admin-receiving-bank", "บัญชีรับเงินของบริษัท", "Company receiving account", "card", "bank.manage"],
       ["admin-packages", "ราคาและแพ็กเกจ", "Pricing and packages", "book", "packages.configure"],
     ]},
     {id: "system", title: ["ระบบและประวัติ", "System and history"], entries: [

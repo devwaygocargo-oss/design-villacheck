@@ -141,7 +141,8 @@ export function OwnerWorkspace(){
  const statuses:Record<string,string>={pending:t("รอพิจารณา","Pending"),approved:t("อนุมัติแล้ว","Approved"),changes:t("ขอแก้ไข","Changes requested"),rejected:t("ปฏิเสธ","Rejected")};
  const staff=session?.staff?.split("#",1)[0];
  const shortcuts=[
-  ["bank.manage","admin-receiving-bank",t("บัญชีรับเงิน","Receiving bank account")],
+  ["villas.manage","admin-property-trust",t("ผลตรวจก่อนโอน","Pre-payment checks")],
+  ["bank.manage","admin-receiving-bank",t("บัญชีรับเงินของบริษัท","Company receiving account")],
   ["packages.configure","admin-packages",t("ราคาแพ็กเกจ","Package pricing")],
   ["system.configure","admin-settings",t("ตั้งค่าระบบ","System settings")],
  ].filter(([permission])=>permissions.includes(permission));

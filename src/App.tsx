@@ -44,6 +44,7 @@ const AdminBusiness = dynamic(() => import("./AdminBusiness"), { loading: routeL
 const AdminCms = dynamic(() => import("./AdminCms"), { loading: routeLoading });
 const AdminLogin = dynamic(() => import("./AdminLogin"), { loading: routeLoading });
 const AdminPendingVillas = dynamic(() => import("./AdminPendingVillas"), { loading: routeLoading });
+const StaffTrustReview = dynamic(() => import("./StaffTrustReview"), { loading: routeLoading });
 const AdminReceivingBank = dynamic(() => import("./AdminReceivingBank"), { loading: routeLoading });
 const AdminVillaPage = dynamic(() => import("./AdminVillaPage"), { loading: routeLoading });
 const Backoffice = dynamic(() => import("./Backoffice"), { loading: routeLoading });
@@ -462,6 +463,7 @@ function AppContent() {
     page === "user-registration" ? <UserRegistration go={go} reference={selectedItem} /> :
     page === "admin-receiving-bank" ? <AdminReceivingBank go={go}/> :
     page==="admin-villa-page" ? <AdminVillaPage key={selectedItem} id={selectedItem} go={go}/> :
+    page==="admin-property-trust" ? <StaffTrustReview item={selectedItem} go={go}/> :
     page === "admin-archived-villas" ? <AdminArchivedVillas go={go}/> :
     ["admin-approved-villas","admin-subscriptions"].includes(page) ? <AdminApprovedVillas go={go}/> :
     ["admin-pending-villas","admin-owner-verification"].includes(page) ? <AdminPendingVillas go={go} ownerVerification={page==="admin-owner-verification"}/> :

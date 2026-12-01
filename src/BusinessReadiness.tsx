@@ -2,7 +2,7 @@ import {createContext, useCallback, useContext, useEffect, useState, type ReactN
 import {api} from "./api";
 import {uiText} from "./uiLanguage";
 
-type ReleaseConfig = {businessFeaturesEnabled?: boolean; unifiedAuthEnabled?: boolean; internalAdminSetup?: boolean; publicUserAccessEnabled?: boolean; releaseMode?: string};
+type ReleaseConfig = {businessFeaturesEnabled?: boolean; unifiedAuthEnabled?: boolean; internalAdminSetup?: boolean; publicUserAccessEnabled?: boolean; releaseMode?: string; ownerEvidence?:{merchant:{read:boolean;write:boolean};staff:{read:boolean;write:boolean}}};
 type ReleaseState = {config: ReleaseConfig | null; failed: boolean; retry: () => void};
 const Readiness = createContext<ReleaseState>({config: null, failed: false, retry: () => {}});
 

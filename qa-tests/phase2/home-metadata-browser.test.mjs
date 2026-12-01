@@ -327,3 +327,68 @@ test('staff can reach daily work but a direct finance URL cannot mount the recei
   assert.equal(await nav.locator('[data-page="admin-receiving-bank"]').count(),0);
   assert.equal(await nav.locator('[data-page="admin-payments"]').count(),0);
 });
+
+test('pre-payment desk shows the public result and opens only role-appropriate evidence for the selected villa', {timeout: 65_000}, async t => {
+  const origin=await startBuiltApp(t);
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  t.after(()=>browser.close());
+  const villa={id:'villa-flat',qr:'VC-owned-fixture',name:'ที่พักตัวอย่าง',nameEn:'Fixture villa',province:'จันทบุรี',qrStatus:'ACTIVE'};
+  const when='2024-11-17T09:15:00.000Z';
+  for(const finance of [false,true]){
+    const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+    await publicMocks(context,origin,Promise.resolve(),{villas:[villa]});
+    const perms=['villas.manage','kyc.review',...(finance?['bank.manage','payments.review']:[])];
+    await context.route('**/api/auth/admin-me',route=>route.fulfill({json:{user:{id:'staff',name:'QA',email:'staff@synthetic.invalid',role:'admin',businessPermissions:perms},csrf:'local'}}));
+    await context.route('**/api/phase2/workspaces',route=>route.fulfill({json:{workspaces:[{id:'admin',href:'/admin'}]}}));
+    await context.route('**/api/phase2/catalog',route=>route.fulfill({json:{canBindOwner:false}}));
+    let checked=false,bankReads=0,bankWrites=0,openedProof=false;
+    const proof='/api/admin/documents/10000000-0000-4000-8000-000000000009?preview=1';
+    await context.route('**/api/admin/documents/*',route=>{
+      openedProof=finance&&route.request().url()===origin+proof;
+      return route.fulfill({status:openedProof?200:403,contentType:'text/plain',body:'Synthetic bank confirmation'});
+    });
+    await context.route('**/api/public/qr/'+villa.qr,route=>route.fulfill({json:{valid:true,qr:villa.qr,ownerVerificationRequired:true,
+      trustSummary:{qr:{status:'VERIFIED',checkedAt:when},owner:{status:'NO_DATA',checkedAt:null},bank:{status:checked?'VERIFIED':'PENDING',checkedAt:checked?when:null}}}}));
+    await context.route('**/api/admin/owner-verification?*',route=>route.fulfill({json:{villas:[{id:villa.id,name:villa.name,packageId:'starter',eligible:true}],submissions:[]}}));
+    await context.route('**/api/admin/registry-bank-verification*',async route=>{
+      if(route.request().method()==='GET')bankReads++;
+      else{
+        const body=route.request().postDataJSON();assert.equal(body.villaId,villa.id);
+        assert.equal(body.action,'accept');assert.equal(body.revision,1);
+        assert.ok(openedProof&&body.bankMatched&&body.accountNumberMatched&&body.accountHolderMatched);
+        checked=true;bankWrites++;
+      }
+      await route.fulfill({json:{villaId:villa.id,propertyName:villa.name,revision:checked?2:1,
+        bank:{source:'PROPERTY',revision:when,bankName:'Synthetic bank',accountName:'Synthetic payee',accountNumber:'1234567890'},
+        verification:{status:checked?'VERIFIED':'PENDING_VERIFICATION',lastVerifiedAt:checked?when:null},
+        record:{status:checked?'accepted':'pending',evidenceType:'BANK_CONFIRMATION',evidenceName:'Synthetic.pdf',evidenceUrl:proof,uploadedAt:when,reviewedAt:checked?when:null,reason:''}}});
+    });
+    const page=await context.newPage();
+    await page.goto(origin+'/admin#page=admin-property-trust&item='+villa.id);
+    const summary=page.locator('.staff-trust-results .property-trust');
+    await summary.getByText('ยืนยันแล้ว 1 จาก 3',{exact:true}).waitFor();
+    assert.equal(bankReads,0,'opening a status summary must not request private bank details');
+    await summary.getByRole('button',{name:'ตรวจหลักฐานเจ้าของ'}).click();
+    await page.locator('.staff-trust-evidence .owner-verification').waitFor();
+    const bankButton=summary.getByRole('button',{name:'ตรวจหลักฐานบัญชีรับเงิน'});
+    if(finance){
+      await bankButton.click();
+      const form=page.locator('.registry-evidence-review');
+      await form.waitFor();
+      assert.ok((await form.getByRole('button').isDisabled()) && bankReads>0);
+      const tab=page.waitForEvent('popup');
+      await page.locator('.registry-bank-evidence a').click();
+      const file=await tab;await file.waitForLoadState();await file.close();
+      for(const box of await form.getByRole('checkbox').all())await box.check();
+      page.once('dialog',dialog=>dialog.accept());
+      await form.getByRole('button').click();
+      await summary.getByText('ยืนยันแล้ว 2 จาก 3',{exact:true}).waitFor();
+      assert.equal(await summary.locator('[data-trust-field="bank"] time').getAttribute('datetime'),when);
+      assert.equal(bankWrites,1);
+    }else{
+      assert.equal(await bankButton.count(),0);
+      assert.equal(bankReads+bankWrites,0);
+    }
+    await context.close();
+  }
+});

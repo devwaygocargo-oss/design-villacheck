@@ -96,7 +96,7 @@ import {promotionsApi,selectCoupon} from "./promotions.mjs"
 import { changeApprovals } from "./change-approvals.mjs"
 import { receivingBank,bankInstructions } from "./payment-account.mjs"
 import { adminReceivingBank } from "./bank-receiving.mjs"
-import {scope,actorAllowed,beforeRequest,authorizeRequest} from './staging-interactive-policy.mjs';
+import {scope,actorAllowed,beforeRequest,authorizeRequest,requestAllowed as stagingRequestAllowed} from './staging-interactive-policy.mjs';
 import {villaReview,recordVillaReview} from './villa-review.mjs'
 import {dummyPdf} from './demo-seed.mjs'
 import { cmsLoginConfig } from "./cms-business.mjs"
@@ -241,6 +241,27 @@ async function insertDocument(db, owner, file) {
 }
 export function createApp(db, config, transport) {
   const releaseMode=config.productionReleaseMode||(config.productionPrelaunch?'PRELAUNCH':null)
+  const releasePolicy=()=>({
+    facebookCustomerOAuthEnabled:config.facebookLoginEnabled===true,
+    phase2ProductionCoreOnly:config.phase2ProductionCoreOnly===true,
+    phase2ProductionOwnerMode:config.phase2ProductionOwnerMode===true,
+    phase2ProductionOperationalManagement:config.phase2ProductionOperationalManagement===true,
+    businessInitializationDisabled:config.businessInitializationDisabled===true,
+    propertyMediaWorkflowEnabled:config.propertyMediaWorkflowEnabled===true,
+    otpLoginEnabled:config.otpLoginEnabled===true,
+    unifiedAuthEnabled:config.unifiedAuthEnabled===true,
+    adminPasswordSetupEnabled:config.adminPasswordSetupEnabled===true,
+    adminOnly:config.internalAdminSetup===true,
+    publicUserAccessEnabled:config.publicUserAccessEnabled===true,
+    googleOAuthEnabled:config.phase1CustomerOAuthEnabled===true,
+    lineOAuthEnabled:config.phase1LineOAuthEnabled===true,
+  });
+  const ownerEvidenceAccess=role=>{
+    const path='/api/'+role+'/owner-verification';
+    const allows=method=>(!releaseMode||productionRequestAllowed(method,path,releaseMode,releasePolicy())) &&
+      (!config.interactiveDemo||stagingRequestAllowed(method,path,config));
+    return {read:allows('GET'),write:allows('POST')};
+  };
   const phase1=['PHASE1','PHASE1_PUBLIC'].includes(releaseMode)
   const membershipTrustOptions={phase2Config:config,publicPublicationDisabled:config.publicPublicationDisabled===true,privateRegistryDetails:false,propertyMediaWorkflowEnabled:config.propertyMediaWorkflowEnabled===true||config.interactiveDemo===true,demoImages:config.appEnvironment==='staging',requireFiniteExpiry:config.appEnvironment==='production'||phase1}
   const trustDto=(database,villa,context)=>catalogTrustDto(database,villa,context,membershipTrustOptions)
@@ -611,7 +632,7 @@ export function createApp(db, config, transport) {
         if(path.startsWith('/api/public/cms-media/')){/* Published CMS-only references are checked by the media handler below. */}
         else if(['/api/public/property-media-file/','/api/public/villa-photo/','/api/public/review-media/'].some(prefix=>path.startsWith(prefix))){const viewer=await session(req).catch(e=>{if(e.status===401)return null;throw e});if(!viewer||path.startsWith('/api/public/cms-media/')&&viewer.role!=='admin')fail(404,'ไม่พบไฟล์')}else fail(503,'ข้อมูลที่พักยังไม่พร้อมเผยแพร่ / Property information is not available yet');
       }
-      if(releaseMode && path.startsWith('/api/') && !productionRequestAllowed(req.method,path,releaseMode,{facebookCustomerOAuthEnabled:config.facebookLoginEnabled===true,phase2ProductionCoreOnly:config.phase2ProductionCoreOnly===true,phase2ProductionOwnerMode:config.phase2ProductionOwnerMode===true,phase2ProductionOperationalManagement:config.phase2ProductionOperationalManagement===true,businessInitializationDisabled:config.businessInitializationDisabled===true,propertyMediaWorkflowEnabled:config.propertyMediaWorkflowEnabled===true,otpLoginEnabled:config.otpLoginEnabled===true,unifiedAuthEnabled:config.unifiedAuthEnabled===true,adminPasswordSetupEnabled:config.adminPasswordSetupEnabled===true,adminOnly:config.internalAdminSetup===true,publicUserAccessEnabled:config.publicUserAccessEnabled===true,googleOAuthEnabled:config.phase1CustomerOAuthEnabled===true,lineOAuthEnabled:config.phase1LineOAuthEnabled===true}))fail(503,'Production '+(phase1?'Phase1':'prelaunch')+': action disabled')
+      if(releaseMode && path.startsWith('/api/') && !productionRequestAllowed(req.method,path,releaseMode,releasePolicy()))fail(503,'Production '+(phase1?'Phase1':'prelaunch')+': action disabled')
       if(config.appEnvironment==='production'&&path.startsWith('/api/')){try{await verifyProductionDemoGate(db)}catch{fail(503,'Production demo data is not authorized; access is blocked')}}
       if(phase1&&!config.otpLoginEnabled&&config.phase1EmailOtpDelivery==='DISABLED'&&['/api/auth/register','/api/auth/registration/verify'].includes(path))fail(503,'Phase1 registration email delivery is not approved')
       if(['/api/auth/admin-password/request','/api/auth/admin-password/complete','/api/admin/password-invitation'].includes(path)){
@@ -807,6 +828,7 @@ export function createApp(db, config, transport) {
           phoneRegistrationEnabled:config.interactiveDemo?config.phoneRegistrationEnabled===true:!releaseMode&&!config.businessInitializationDisabled,
           scopedPhoneRegistration:config.interactiveDemo&&config.phoneRegistrationEnabled===true,
           businessFeaturesEnabled:!config.businessInitializationDisabled,
+          ownerEvidence:{merchant:ownerEvidenceAccess("merchant"),staff:ownerEvidenceAccess("admin")},
           propertyMediaWorkflowEnabled:config.propertyMediaWorkflowEnabled===true,
           activationBlocked:!perVillaTrialEnabled(config)&&(phase1||config.businessInitializationDisabled===true),
           trialPolicy:perVillaTrialEnabled(config)?{days:90,amount:0,packageId:"starter",scope:"VILLA",startTrigger:"PROPERTY_AND_DOCUMENTS_APPROVED"}:null,
@@ -1110,6 +1132,7 @@ export function createApp(db, config, transport) {
         const disclosedBank=unlocked?await registryAccount(db,v):null,disclosedPhone=unlocked?await registryContactPhone(db,v):null;
         const details=await storedVillaDetails(db,v);
         const facts=publicVillaFacts(v,details);
+        const trustSummary=await publicTrustSummary(db,v,qrStatus,qrContext);
         res.setHeader("Cache-Control","private, no-store");res.setHeader("Vary","Cookie")
         return json({
           name: v.name,
@@ -1117,10 +1140,10 @@ export function createApp(db, config, transport) {
           ...(adminQrVerification?{villaId:v.id}:{}),
           propertyDetails: publicVillaDetails(v,details,facts),
           ...facts,
-          trustSummary:await publicTrustSummary(db,v,qrStatus,qrContext),
+          trustSummary,
           ...(unlocked?{factWarnings:villaFactWarnings(v,details)}:{}),
           ...(unlocked?{bankName:disclosedBank.bankName,accountName:disclosedBank.accountName}:{}),
-          ownerVerification: await publicOwnerVerification(db,v),
+          ownerVerification: await publicOwnerVerification(db,v,trustSummary.owner,membershipTrustOptions,qrContext),
           ownerVerificationRequired: ["starter","pro","premium"].includes(v.package_id),
           basicVerificationNotice: v.package_id === "basic" ? basicVerificationNotice : null,
           trialUnlimited: phase1||qrFreePeriod ? false : v.payments === 0,
@@ -1277,7 +1300,7 @@ export function createApp(db, config, transport) {
         if(accounts!==undefined)return json(accounts)
         const ownership=await ownershipDocuments(db,user,req,path,url,body,document,config)
         if(ownership!==undefined)return json(ownership)
-        const ownerVerification=await ownerVerificationApi(db,user,req,path,url,body)
+        const ownerVerification=await ownerVerificationApi(db,user,req,path,url,body,membershipTrustOptions)
         if(ownerVerification!==undefined)return json(ownerVerification)
         const materials=await socialMaterialsApi(db,user,req,path,url,body)
         if(materials!==undefined)return json(materials)

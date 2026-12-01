@@ -18,7 +18,7 @@ import { SocialLogin } from "./UserAccounts";
 import { api, authenticate, currentAccount, logout, ApiError } from "./api";
 import { useEffect, useId, useState } from "react";
 
-export type Page = "admin-audit-log" | "user-membership" | "owner-membership" | "admin-membership" | "business-owner-workspace" | "not-found"
+export type Page = "admin-property-trust" | "admin-audit-log" | "user-membership" | "owner-membership" | "admin-membership" | "business-owner-workspace" | "not-found"
   | "admin-archived-villas" | "admin-villa-page" | "admin-receiving-bank" | "admin-approved-villas" | "admin-verify" | "admin-pending-villas" | "admin-login" | "admin-cms" | "cms-page" | "user-registration" | "admin-users"
   | "home" | "directory" | "detail" | "scan" | "verify" | "pricing" | "login"
   | "about" | "verification-standard" | "articles" | "article-detail" | "owner-guide"

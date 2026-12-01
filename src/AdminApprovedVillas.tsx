@@ -1,6 +1,6 @@
 import VillaArchiveAction from "./VillaArchiveAction";
 import AdminVillaMedia from "./AdminVillaMedia";
-import {uiText} from "./uiLanguage";
+import {uiText,useUiLanguage} from "./uiLanguage";
 import ListPagination from "./ListPagination";
 import StatusCornerRibbon from "./StatusCornerRibbon"
 import DemoPhoto from "./DemoPhoto"
@@ -14,6 +14,7 @@ import { usePackages } from "./packagePlans";
 
 export default function AdminApprovedVillas({go}:{go:(page:Page,item?:string)=>void}) {
   const {site}=useCms();
+  const en=useUiLanguage().locale==="en";
   const {plans,error:packageError}=usePackages(true);
   const [villas,setVillas]=useState<MerchantVilla[]>([]);
   const [listPage,setListPage]=useState(1);
@@ -41,7 +42,7 @@ export default function AdminApprovedVillas({go}:{go:(page:Page,item?:string)=>v
     <ListPagination page={currentPage} total={visible.length} pageSize={10} onPage={setListPage}/>
     <div className="approved-villa-grid">
     {displayed.map(villa=><article key={villa.id} className="merchant-panel approved-villa" aria-label={uiText(`อนุมัติแล้ว ${villa.name}`)}>
-      <h2>{villa.name}</h2><VillaArchiveAction id={villa.id} name={villa.name} admin onChanged={()=>window.location.reload()}/><button type="button" className="outline-button" onClick={()=>go("admin-villa-page",villa.id)}>{uiText("จัดการหน้ารายละเอียด")}</button><p className="merchant-status">{uiText("อนุมัติแล้ว")}{ /dummy|demo|sample/i.test(`${villa.name} ${villa.merchant} ${villa.document.name}`) && uiText(" · DUMMY / ข้อมูลสาธิต ไม่ใช่ที่พักจริง")}</p>
+      <h2>{villa.name}</h2>{villa.qr&&villa.qrStatus==="ACTIVE"&&<button type="button" className="outline-button" onClick={()=>go("admin-property-trust",villa.id)}>{en?"Pre-payment checks":"ผลตรวจก่อนโอน"}</button>}<VillaArchiveAction id={villa.id} name={villa.name} admin onChanged={()=>window.location.reload()}/><button type="button" className="outline-button" onClick={()=>go("admin-villa-page",villa.id)}>{uiText("จัดการหน้ารายละเอียด")}</button><p className="merchant-status">{uiText("อนุมัติแล้ว")}{ /dummy|demo|sample/i.test(`${villa.name} ${villa.merchant} ${villa.document.name}`) && uiText(" · DUMMY / ข้อมูลสาธิต ไม่ใช่ที่พักจริง")}</p>
       <p>{villa.province} · {villa.merchant} · {villa.package}</p>
       <VillaEntitlements villa={villa} plan={plans.find(p=>p.id===villa.packageId)} error={packageError} go={go}/>
       {["pro","premium"].includes(villa.packageId)&&<section className="approved-villa-social" aria-label={uiText(`ส่งสื่อโปรโมท ${villa.name}`)}><h3>{uiText("ส่งสื่อโปรโมททาง Social Media")}</h3><p>{uiText("ให้เจ้าของที่พักส่ง")}{villa.packageId==="premium"?uiText("รูปภาพและวิดีโอ"):uiText("รูปภาพ")}{uiText("ผ่านข้อความ Facebook ของ VillaCheck เดือนละ 1 ครั้ง พร้อมชื่อที่พักและเดือนที่ต้องการโปรโมท")}</p><p>{villa.packageId==="premium"?uiText("แพ็กเกจ 4,990: ภาพเดี่ยว 1 โพสต์ + วิดีโอ 1 ชิ้นต่อเดือน"):uiText("แพ็กเกจ 2,990: ภาพเดี่ยว 1 โพสต์ต่อเดือน")}{uiText(" · โปรโมทบนทุก Social Media ของ VillaCheck รวมงบโฆษณาตามสิทธิ์แพ็กเกจ")}</p>{site.facebook?<a className="outline-button" href={site.facebook} target="_blank" rel="noopener noreferrer">{uiText("ส่งสื่อทาง Facebook ↗")}</a>:<p>{uiText("ติดต่อทีม VillaCheck เพื่อขอช่องทางส่งสื่อทาง Facebook")}</p>}</section>}

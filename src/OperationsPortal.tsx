@@ -52,7 +52,9 @@ export default function OperationsPortal({page,go,item=""}:{page:Page;go:(p:Page
    if(active)setDisplayName(account.name.trim()||account.email.split("@")[0]||"สมาชิก");
    const outcome=await pendingData;if(outcome.error!==null)throw outcome.error;const data=outcome.value!;
 
-   if(!active)return;setRows(data.tickets||data.checks||data.reports||data.merchants||data.qrs||[]);if(data.counts)setCounts(data.counts);if(data.totals)setStats({totals:data.totals,daily:data.daily||[]});
+   if(!active)return;setRows(data.tickets||data.checks||data.reports||data.merchants||data.qrs||[]);
+   if(page==="admin-qr"&&item){const qr=data.qrs?.find(row=>row.id===item);setQuery(qr?.qr||qr?.name||item);}
+   if(data.counts)setCounts(data.counts);if(data.totals)setStats({totals:data.totals,daily:data.daily||[]});
 
    if(page==="user-precheck"){const allowed=data.checkableVillaIds,restricted=Array.isArray(allowed),properties=(await api<{villas:(CheckProperty&{id:string})[]}>("/public/villas")).villas.filter(v=>!restricted||allowed.includes(v.id));if(active){setTargetsRestricted(restricted);setVillas(properties);const requested=properties.find(v=>v.qr===item);if(requested)setForm(previous=>({...previous,villa:requested.name,qr:requested.qr}));}}
   })().catch(e=>{if(active){setError(translateSystem(e.message));setLoadFailed(true);if(e instanceof ApiError&&e.status===401)setRecoveryPage(role==="Admin"?"admin-login":role==="Merchant"?"owner-auth":"login")}}).finally(()=>{if(active){setSettledKey(dataKey);setLoading(false)}});

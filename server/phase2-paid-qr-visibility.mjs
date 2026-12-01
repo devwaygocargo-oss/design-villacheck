@@ -50,12 +50,12 @@ export async function readManagedGrantVisibility(db,villa,grant,now) {
 }
 
 // Only the selected order is needed to validate each grant. Keep these reads within one listing request.
-export async function batchPaidQrVisibility(db,villas,config,grantsByOwner,subscriptions) {
+export async function batchPaidQrVisibility(db,villas,config,grantsByOwner,subscriptions,selectedGrants) {
   requirePhase2(config);
   requirePhase2Database(db,config);
   const now = config.phase2Clock?.() ?? Date.now();
   const result = new Map();
-  const selected = await selectedGrantsForVillas(db,villas,now,grantsByOwner);
+  const selected = selectedGrants ?? await selectedGrantsForVillas(db,villas,now,grantsByOwner);
   const orderKeys = [];
   for (const grant of selected.values()) {
     if (grant?.orderId) orderKeys.push('phase2:v1:order:'+grant.orderId);

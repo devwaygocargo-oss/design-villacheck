@@ -11,6 +11,8 @@ import WorkspaceNavigation, {type WorkspaceEntry} from "./WorkspaceNavigation";
 
 type Props = {role: PortalRole; page: Page; go: (page: Page, item?: string) => void; children: ReactNode; phase1?: boolean};
 const inheritedRole = createContext<PortalRole | null>(null);
+const WorkspacePermissions = createContext<readonly string[]>([]);
+export function useWorkspacePermissions() {return useContext(WorkspacePermissions);}
 const workspaceId: Record<PortalRole, WorkspaceEntry["id"]> = {Admin:"admin", Merchant:"merchant", User:"user", "Business Owner":"owner"};
 const roleNames: Record<PortalRole, [string,string]> = {Admin:["ทีมงาน VillaCheck","Staff workspace"], Merchant:["ผู้ประกอบการที่พัก","Merchant workspace"], User:["บัญชีผู้ใช้","Guest workspace"], "Business Owner":["เจ้าของกิจการ","Company owner"]};
 const earlyModes = ["PRELAUNCH","PHASE1","PHASE1_PUBLIC","STAGING_INTERACTIVE","MEMBER_PREVIEW"];
@@ -113,6 +115,6 @@ function WorkspaceShell({role, page, go, children, phase1}: Props) {
         </div>
       </div>
     </aside>
-    <section className="portal-content"><BusinessReadinessNotice/>{children}</section>
+    <section className="portal-content"><BusinessReadinessNotice/><WorkspacePermissions.Provider value={permissions}>{children}</WorkspacePermissions.Provider></section>
   </main>;
 }

@@ -1,3 +1,4 @@
+import type {ReactNode} from "react";
 import {useUiLanguage} from "./uiLanguage";
 import "./property-trust.css";
 
@@ -10,7 +11,7 @@ const states = {
   en:{VERIFIED:"Verified",PENDING:"Pending review",REGISTERED:"On file · awaiting verification",NO_DATA:"No evidence",INACTIVE:"Inactive"},
 };
 
-export default function PropertyTrust({summary, compact=false}: {summary?:TrustSummary; compact?:boolean}) {
+export default function PropertyTrust({summary, compact=false, action}: {summary?:TrustSummary; compact?:boolean; action?:(field:keyof TrustSummary)=>ReactNode}) {
   const {locale} = useUiLanguage();
   const en = locale === "en";
   const count = fields.filter(key => summary?.[key]?.status === "VERIFIED").length;
@@ -25,6 +26,7 @@ export default function PropertyTrust({summary, compact=false}: {summary?:TrustS
       return <li key={key} data-trust-field={key} data-state={status}>
         <span className="property-trust-label">{names[locale][key]}</span><span className="property-trust-state">{label}</span>
         {hasDate ? <time dateTime={record!.checkedAt!}>{en?"Checked":"ตรวจเมื่อ"} {timestamp.toLocaleDateString(en?"en-GB":"th-TH",{timeZone:"Asia/Bangkok",day:"numeric",month:"short",year:"numeric"})}</time> : !compact && <small>{en?"No check date on record":"ยังไม่มีวันที่ตรวจ"}</small>}
+        {action && <div className="trust-row-action">{action(key)}</div>}
       </li>;
     })}</ul>
   </section>;

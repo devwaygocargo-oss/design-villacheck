@@ -57,7 +57,7 @@ async function request<T>(path: string, data?: unknown, options?:ApiOptions): Pr
     try{localStorage.setItem("villacheck:auth-session-changed",String(Date.now()))}catch{/* No credentials or responses persisted. */}
     window.dispatchEvent(new Event("auth-session-changed"))
   }
-  if(data!==undefined&&/^\/(?:villas(?:\/|$)|merchant\/(?:villas\/|property-media(?:\?|$)|ownership-documents(?:\?|$)|owner-verification(?:\?|$))|admin\/(?:property-media|ownership-documents|owner-verification)(?:\?|$))/.test(path)){
+  if(data!==undefined&&/^\/(?:villas(?:\/|$)|merchant\/(?:villas\/|property-media(?:\?|$)|ownership-documents(?:\?|$)|owner-verification(?:\?|$))|admin\/(?:qr\/|(?:property-media|ownership-documents|owner-verification|registry-bank-verification)(?:\?|$)))/.test(path)){
     invalidatePublicVillaReads()
     try{localStorage.setItem("villacheck:demo-villa-visibility-changed",String(Date.now()))}catch{/* Storage may be disabled. */}
     window.dispatchEvent(new Event("villacheck:demo-villa-visibility-changed"))

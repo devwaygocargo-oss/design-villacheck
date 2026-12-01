@@ -19,6 +19,7 @@ import {formatDate,useLocale} from './locale'
 import {uiText,getLocale} from "./uiLanguage";
 import {propertyName} from "./propertyNames";
 import {onPublicVillaRefresh} from './publicVillaRefresh'
+import {useReleaseConfiguration} from "./BusinessReadiness";
 import StatusCornerRibbon from "./StatusCornerRibbon"
 import DemoPhoto from "./DemoPhoto"
 import PropertyWriteFieldset from "./PropertyWriteFieldset";
@@ -125,6 +126,7 @@ export default function Backoffice({
   initialItem?: string
 }) {
   const {locale}=useLocale()
+  const {config:releaseConfiguration}=useReleaseConfiguration();
   const copy=(th:string,en:string)=>locale==='en'?en:th;
   const admin = page.startsWith("admin-")
   const [store, setStore] = useState<Store | null>(null)
@@ -702,7 +704,8 @@ export default function Backoffice({
                 </section><section id="edit-media" className={editing?"merchant-edit-section":""}><PropertyMedia key={`media-${active.id}`} villaId={active.id} mode={admin?"admin":"merchant"} onBusyChange={setExistingMediaBusy} onChanged={()=>{void api<Store>("/state").then(setStore).catch(e=>setMessage(e.message));}}/></section>
                 {!admin&&editing&&<PropertyWriteFieldset><div className="merchant-edit-savebar"><div><strong>{translateSystem("บันทึกและส่งตรวจใหม่")}</strong><p>{getLocale()==="en"?"Supporting documents and media save when uploaded. Submit the property details and selected primary document here.":"เอกสารประกอบและสื่อบันทึกเมื่ออัปโหลด กดปุ่มนี้เพื่อส่งข้อมูลที่พักและเอกสารหลักที่เลือกให้ตรวจอีกครั้ง"}</p>{message&&!replacementInvalid&&<p role="status" aria-live="polite">{message}</p>}</div><button type="submit" form="edit-information" disabled={busy||photoUploading||uploading||documentsBusy||existingMediaBusy||replacementInvalid} className="primary-button">{busy?translateSystem("กำลังบันทึกและส่งตรวจ…"):translateSystem("บันทึกและส่งตรวจใหม่")}</button></div></PropertyWriteFieldset>}
 </fieldset>
-                {!phase1&&!admin&&!editing&&<><OwnerVerification key={`owner-${active.id}`} villaId={active.id}/><SocialMaterials key={`social-${active.id}`} villaId={active.id}/></>}
+                {!admin&&!editing&&(releaseConfiguration?.ownerEvidence?.merchant.read??!phase1)&&<OwnerVerification key={`owner-${active.id}`} villaId={active.id}/>}
+                {!phase1&&!admin&&!editing&&<SocialMaterials key={`social-${active.id}`} villaId={active.id}/>}
                 {!editing&&<><h2>{translateSystem("เอกสารกรรมสิทธิ์ ·")}{" "}{active.name}</h2>
                 <p>{active.document.name}</p>
                 <div className="merchant-villa-meta">

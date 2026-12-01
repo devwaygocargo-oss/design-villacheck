@@ -1,4 +1,5 @@
 import {decisionAudit,approvedReviewAuthority} from './decision-audit.mjs';
+import {ownerProofFilesMatch} from './owner-proof-files.mjs';
 import {paidQrVisibility} from './phase2-paid-qr-visibility.mjs';
 import {hasAdminAccess} from './admin-access.mjs';
 import {merchantProfile} from './merchant-capabilities.mjs';
@@ -146,15 +147,13 @@ async function identityEvidence(db,villa,context,{publicSummary=false}={}){
  const noData={status:'NO_REGISTERED_INFORMATION',lastVerifiedAt:null};
  if(!record)return publicSummary?noData:unverified;
  if(record.status==='pending')return {status:'PENDING_VERIFICATION',lastVerifiedAt:null};
- const ids=[record.files?.face?.id,record.files?.house?.id];
- if(record.status!=='accepted'||!validDate(record.reviewedAt)||!ids.every(Boolean)||ids[0]===ids[1]||
+ if(record.status!=='accepted'||!validDate(record.reviewedAt)||
     record.checks?.faceMatched!==true||record.checks?.houseMatched!==true||record.checks?.ownerConfirmed!==true)return publicSummary?noData:unverified;
- const [reviewer,...files]=await Promise.all([
+ const [reviewer,validProof]=await Promise.all([
   db.prepare('SELECT id,email,role FROM users WHERE id=?').get(record.reviewedBy),
-  ...ids.map(id=>db.prepare('SELECT owner_id,mime FROM documents WHERE id=?').get(id)),
+  ownerProofFilesMatch(db,villa,record.files),
  ]);
- const allowed=[['image/jpeg','image/png','video/mp4'],['application/pdf','image/jpeg','image/png']];
- if(files.some((file,i)=>file?.owner_id!==villa.owner_id||!allowed[i].includes(file?.mime)))return publicSummary?noData:unverified;
+ if(!validProof)return publicSummary?noData:unverified;
  if(!await approvedReviewAuthority(db,reviewer,villa.id,record.reviewedAt,'OWNER_IDENTITY'))return publicSummary?noData:unverified;
  return {status:'VERIFIED',lastVerifiedAt:record.reviewedAt};
 }
@@ -200,13 +199,14 @@ export async function registryPrecheckApi(db,user,req,path,url,body,validateDocu
 async function adminEvidence(db,user,req,url,body,validateDocument){
  const data=req.method==='GET'?null:await body(req);if(req.method==='GET')scalarQuery(url,['villaId']);else fields(data,['villaId','action','revision','file','evidenceType','accountNumberMatched','accountHolderMatched','bankMatched','reason'])
  const id=req.method==='GET'?url.searchParams.get('villaId'):data.villaId;if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(id))fail(400,'ไม่พบที่พัก')
- const getVilla=()=>db.prepare('SELECT * FROM villas WHERE id=?').get(id),villa=await getVilla();if(!villa)fail(404,'ไม่พบที่พัก')
+ const getVilla=(lock=false)=>db.prepare('SELECT * FROM villas WHERE id=?'+(lock&&db.dialect==='postgres'?' FOR UPDATE':'')).get(id),villa=await getVilla();if(!villa)fail(404,'ไม่พบที่พัก')
  await budget(db,user,'admin-evidence',60)
  const view=async()=>{const current=await getVilla(),bank=await registryAccount(db,current),record=await read(db,'registry_bank_verification:'+id);return{villaId:id,propertyName:current.name,bank,verification:await bankEvidence(db,current,bank),revision:record?.revision||0,record:record?{status:record.status,evidenceType:record.evidenceType,evidenceName:record.evidenceName,evidenceUrl:'/api/admin/documents/'+record.evidenceId+'?preview=1',uploadedAt:record.uploadedAt,reviewedAt:record.reviewedAt||null,reason:record.reason||''}:null}}
  if(req.method==='GET')return view()
  await db.transaction(async()=>{
   await assertWriteSession(db,user)
-  const current=await getVilla(),bank=await registryAccount(db,current),key='registry_bank_verification:'+id,previous=await read(db,key)
+  const current=await getVilla(true);if(!current)fail(404,'ไม่พบที่พัก')
+  const bank=await registryAccount(db,current),key='registry_bank_verification:'+id,previous=await read(db,key)
   if(data.revision!==(previous?.revision||0))fail(409,'หลักฐานเปลี่ยนแล้ว กรุณาโหลดใหม่')
   if(user.id===current.owner_id)fail(403,'ผู้ตรวจต้องเป็นผู้ดูแลที่ไม่ใช่เจ้าของที่พัก')
   if(data.action==='upload'){
