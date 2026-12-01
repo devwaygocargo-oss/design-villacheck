@@ -5,7 +5,11 @@ import DemoPhoto from './DemoPhoto'
 import './villa-gallery.css'
 type Media={id:string;url:string;name:string;kind:string;poster?:string;provider?:string}
 export default function VillaMediaGallery({media,coverUrl,demo=false}:{media:Media[];coverUrl:string;demo?:boolean}){
- const images=[...new Map(media.filter(m=>m.kind==='image'&&m.url).map(m=>[m.url,m])).values()];images.sort((a,b)=>Number(b.url===coverUrl)-Number(a.url===coverUrl))
+ const images=[...new Map(media.filter(m=>m.kind==='image'&&m.url).map(m=>[m.url,m])).values()];
+ if(coverUrl&&coverUrl!=='/villa-placeholder.svg'&&!images.some(item=>item.url===coverUrl)) {
+  images.unshift({id:'cover',kind:'image',url:coverUrl,name:uiText("รูปปกที่พัก")});
+ }
+ images.sort((a,b)=>Number(b.url===coverUrl)-Number(a.url===coverUrl))
  const videos=media.filter(m=>m.kind==='video'&&m.url).slice(0,2)
  const [index,setIndex]=useState(0)
  const dialog=useRef<HTMLDialogElement>(null),opener=useRef<HTMLButtonElement>(null),touch=useRef<{x:number;y:number}|null>(null)

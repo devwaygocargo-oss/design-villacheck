@@ -13,6 +13,7 @@ import AdminApprovalNotice from "./AdminApprovalNotice";
 import { CmsPublicPage,useCopy } from "./cms";
 import OtpLogin from "./OtpLogin";
 import {oauthErrors} from "./authMessages";
+import {publicLoginReturn} from "../server/public-login-return.mjs";
 import type {Account} from "./merchantStore";
 import ContactLead from "./ContactLead";
 import PublicMedia from "./PublicMedia";
@@ -102,6 +103,8 @@ const testAccounts = [
 
 export function LoginPage({ go, onAuthenticated, reference = "", accountType="user",packageName="" }: { go: Go; reference?: string; onAuthenticated?: (role: "User" | "Merchant" | "Admin") => void;accountType?:"user"|"merchant";packageName?:string }) {
   const t=useCopy();
+  const {locale}=usePublicLanguage(), en=locale==="en";
+  const returnTo = publicLoginReturn(reference);
   const methodId=useId();
   const [unified,setUnified]=useState(false);
   const [otpBusy,setOtpBusy]=useState(false);
@@ -117,10 +120,27 @@ export function LoginPage({ go, onAuthenticated, reference = "", accountType="us
   const [registrationAvailable,setRegistrationAvailable]=useState(false);
   const [passwordOnly,setPasswordOnly]=useState(false);
   const [userHomeAvailable,setUserHomeAvailable]=useState(false);
+  const [chooseWorkspace,setChooseWorkspace]=useState(false);
+  useEffect(()=>{
+    if(reference!=="choose-workspace")return;
+    let active=true;
+    void currentAccount().then(account=>{
+      if(!active)return;
+      if(account.capabilities?.user && account.capabilities.merchant)setChooseWorkspace(true);
+      else go("user-dashboard");
+    }).catch(()=>{});
+    return()=>{active=false;};
+  },[reference]);
   useEffect(() => {let active=true;void api<{localAccounts:boolean;releaseMode?:string;publicRegistrationEnabled?:boolean;unifiedAuthEnabled?:boolean;otp?:{email:boolean;sms:boolean}}>("/config").then(v=>{if(!active)return;setLocalAccounts(v.localAccounts);setRegistrationAvailable(v.publicRegistrationEnabled!==false);setUnified(v.unifiedAuthEnabled===true);const restricted=!v.otp?.email&&!v.otp?.sms;setPasswordOnly(restricted);if(restricted)setPasswordMode(true)}).catch(()=>{if(active){setPasswordMode(true);setError("ตรวจช่องทางเข้าสู่ระบบไม่สำเร็จ ใช้อีเมลและรหัสผ่าน หรือลองโหลดหน้าใหม่")}}).finally(()=>{if(active)setLoginReady(true)});return()=>{active=false}}, []);
   const authenticated=async(account:Account)=>{
     if(account.role==="admin"){await logout();window.location.assign("/admin/login");return;}
-    if(unified){onAuthenticated?.("User");go("user-dashboard");return;}
+    if(unified){
+      onAuthenticated?.("User");
+      if(returnTo.page==="user-dashboard" && account.capabilities?.user && account.capabilities.merchant){
+        setPassword("");setChooseWorkspace(true);return;
+      }
+      go(returnTo.page,returnTo.item);return;
+    }
     if(accountType==="merchant"&&account.role!=="merchant"){setUserHomeAvailable(account.role==="user");setError("บัญชีนี้เป็นผู้ใช้ทั่วไป กรุณาไปยังบัญชีผู้ใช้ ไม่สามารถเข้าพื้นที่ผู้ประกอบการได้");return;}
     const role=account.role==="merchant"?"Merchant":"User";
     onAuthenticated?.(role);
@@ -129,7 +149,7 @@ export function LoginPage({ go, onAuthenticated, reference = "", accountType="us
       if(destination === "owner-package") { sessionStorage.removeItem("villacheck-merchant-return"); go("owner-package"); return; }
       if(accountType!=="merchant"){go(sessionStorage.getItem(packageIntentKey)?"owner-information":"owner-dashboard");return;}
       go(sessionStorage.getItem(packageIntentKey)?"owner-information":"owner-dashboard");
-    }else go(reference?"verify":"user-dashboard",reference||undefined);
+    }else go(returnTo.page,returnTo.item);
   };
   const login = async () => {
     if (loading) return;
@@ -141,11 +161,20 @@ export function LoginPage({ go, onAuthenticated, reference = "", accountType="us
     finally { setLoading(false); }
   };
 
+  if(chooseWorkspace) return <main className="login-screen"><section className="login-sheet">
+    <h1 className="login-title">{en?"Choose a workspace":"เลือกพื้นที่ทำงาน"}</h1>
+    <button type="button" className="login-submit" onClick={()=>go("user-dashboard")}>{en?"My account":"บัญชีผู้ใช้ของฉัน"}</button>
+    <button type="button" className="outline-button" onClick={()=>go("owner-dashboard")}>{en?"Manage my properties":"จัดการที่พักของฉัน"}</button>
+  </section></main>;
   return <main className="login-screen">
     <div className="login-sheet">
       <div className="login-topbar"><button aria-label={uiText("กลับหน้าหลัก")} onClick={()=>go("home")}><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m15 5-7 7 7 7"/></svg></button><button aria-label={uiText("ช่วยเหลือการเข้าสู่ระบบ")} onClick={()=>go("help")}><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4"/><path d="M12 16h.01"/></svg></button></div>
       <HomeLogoLink className="login-brand" onNavigate={()=>go("home")}><span className="login-brand-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.7"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m8 12 3 3 5-6"/></svg></span><strong>Villa<span>Check</span></strong></HomeLogoLink>
       <h1 className="login-title">{unified?uiText("เข้าสู่ระบบ VillaCheck"):accountType==="merchant"?t("auth.merchantTitle"):t("auth.userTitle")}</h1>
+      {(accountType==="user" || unified) && <p className="login-account-note">{returnTo.page==="user-precheck"
+        ? en?"Sign in to continue checking the property’s registered payment details.":"เข้าสู่ระบบเพื่อกลับไปตรวจข้อมูลรับเงินของที่พัก"
+        : returnTo.page==="verify" ? en?"Sign in to return to the property you were checking.":"เข้าสู่ระบบเพื่อกลับไปดูที่พักที่คุณกำลังตรวจ"
+        : en?"Use your account to review saved checks and follow your reports.":"ใช้บัญชีของคุณเพื่อดูประวัติการตรวจและติดตามเรื่องที่แจ้งไว้"}</p>}
       <div className="login-method-tabs" role="tablist" aria-label={uiText("วิธีเข้าสู่ระบบ")} onKeyDown={event=>{
         if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)||loading||otpBusy||!loginReady)return;
         event.preventDefault();const next=passwordOnly||event.key==="End"?true:event.key==="Home"?false:!passwordMode;
@@ -155,7 +184,7 @@ export function LoginPage({ go, onAuthenticated, reference = "", accountType="us
         <button type="button" role="tab" data-method="password" id={methodId+"-password"} aria-controls={methodId+"-password-panel"} aria-selected={passwordMode} tabIndex={passwordMode?0:-1} disabled={!loginReady||loading||otpBusy} onClick={()=>{setPasswordMode(true);setError("")}}>{uiText("อีเมลและรหัสผ่าน")}</button>
       </div>
       {!unified&&accountType==="merchant"&&<p className="login-account-note">{packageName?uiText(`แพ็กเกจที่สนใจ: ${packageName} · `):""}{uiText("เลือกช่องทางเข้าสู่ระบบหรือสร้างบัญชี Merchant")}</p>}
-      {userHomeAvailable&&<button type="button" className="primary-button login-user-home" onClick={()=>go(reference?"verify":"user-dashboard",reference||undefined)}>{uiText("ไปยังบัญชีผู้ใช้")}</button>}
+      {userHomeAvailable&&<button type="button" className="primary-button login-user-home" onClick={()=>go(returnTo.page,returnTo.item)}>{uiText("ไปยังบัญชีผู้ใช้")}</button>}
       {passwordOnly&&<p className="login-account-note" role="status">{uiText("เข้าสู่ระบบด้วยอีเมลและรหัสผ่านเดิม · OTP ยังไม่เปิดใช้งาน")}</p>}
       {!passwordMode&&error&&<p className="login-error" role="alert">{uiText(error)}</p>}
       {!loginReady?<p role="status">{uiText("กำลังตรวจช่องทางเข้าสู่ระบบ…")}</p>:<>
@@ -168,7 +197,6 @@ export function LoginPage({ go, onAuthenticated, reference = "", accountType="us
         <button className="login-submit" disabled={loading}>{loading?uiText("กำลังเข้าสู่ระบบ…"):t("auth.submit")}</button>
       </form>
       </div></>}
-      <div className="login-divider"><span>{uiText("หรือ")}</span></div>
       <SocialLogin reference={reference} variant="stacked" accountType={unified?"user":accountType}/>
       <PasswordRecovery accountType={unified?"user":accountType}/><div className="login-bottom">{!registrationAvailable&&<p role="status">{uiText("การสมัครบัญชีใหม่ยังไม่เปิดใช้งาน ขณะนี้เข้าสู่ระบบได้ด้วยบัญชีเดิมเท่านั้น")}</p>}{unified?<><button className="login-create" disabled={!registrationAvailable} onClick={()=>go("user-registration",reference)}>{uiText("สร้างบัญชี User")}</button><p>{uiText("สมัครเป็น Merchant ได้ภายหลังจากหน้า User Dashboard")}</p></>:accountType==="merchant"?<><button className="login-create" disabled={!registrationAvailable} onClick={()=>go("owner-registration")}>{uiText("สมัคร Merchant ใหม่")}</button><button className="login-merchant" onClick={()=>go("login")}>{t("auth.userLogin")}</button></>:<><button className="login-create" disabled={!registrationAvailable} onClick={()=>go("user-registration",reference)}>{t("auth.createUser")}</button><button className="login-merchant" onClick={()=>go("owner-auth")}>{t("auth.merchantLogin")}</button><button className="login-merchant" onClick={()=>go("owner-registration")}>{t("auth.createMerchant")}</button></>}<p>{uiText("เมื่อดำเนินการต่อ แสดงว่าคุณยอมรับ")}<button onClick={()=>go("terms")}>{uiText("เงื่อนไขการใช้บริการ")}</button>{uiText("และได้อ่าน")}<button onClick={()=>go("privacy")}>{uiText("นโยบายความเป็นส่วนตัว")}</button>{uiText("ของ VillaCheck แล้ว")}</p></div>
       {localAccounts && <div className="test-accounts">
@@ -257,14 +285,15 @@ function PortalShellLayout({ role, page, go, children, phase1: explicitPhase1 }:
   const phase1=explicitPhase1??(detectedPhase1!==false);
   const [permissionNames,setPermissionNames]=useState<string[]>([]);
   const allNav = role === "Business Owner" ? [["ภาพรวม Business Owner", "business-owner-workspace"]] as [string,Page][] : role === "Merchant" ? ownerNav : role === "Admin" ? adminNav : userNav;
-  const nav = role === "Business Owner" ? allNav : role === "Admin" ? adminNav.filter(([,target])=>target!=="admin-receiving-bank"||permissionNames.includes("bank.manage")).filter(([,target])=>target!=="admin-settings"||permissionNames.includes("system.configure")) : role === "User" ? userNav : phase1 ? allNav.filter(([label,target])=>role==="Merchant"?["owner-dashboard","owner-villas","owner-add-villa","owner-package","owner-membership","owner-pending","owner-profile"].includes(target)&&label!=="การชำระเงิน":false) : allNav;
+  const nav = role === "Business Owner" ? allNav : role === "Admin" ? adminNav.filter(([,target])=>!["admin-payments","admin-subscriptions","admin-packages"].includes(target)||permissionNames.includes("payments.review")).filter(([,target])=>target!=="admin-receiving-bank"||permissionNames.includes("bank.manage")).filter(([,target])=>target!=="admin-settings"||permissionNames.includes("system.configure")) : role === "User" ? userNav : phase1 ? allNav.filter(([label,target])=>role==="Merchant"?["owner-dashboard","owner-villas","owner-add-villa","owner-package","owner-membership","owner-pending","owner-profile"].includes(target)&&label!=="การชำระเงิน":false) : allNav;
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const [signedIn,setSignedIn]=useState(false);
   useEffect(()=>{let active=true,version=0;const refresh=()=>{const request=++version;void currentAccount().then(account=>{if(active&&request===version){setSignedIn(true);setPermissionNames(account.businessPermissions||[]);}}).catch(error=>{if(active&&request===version&&error instanceof ApiError&&error.status===401)setSignedIn(false)});};refresh();window.addEventListener("auth-session-changed",refresh);window.addEventListener("focus",refresh);return()=>{active=false;window.removeEventListener("auth-session-changed",refresh);window.removeEventListener("focus",refresh)}},[page,role]);
   const signOut = async () => {
-    try { await logout(); navigate(role === "Admin" ? "admin-login" : "login"); }
-    catch (error) { if (error instanceof ApiError && error.status === 401) navigate(role === "Admin" ? "admin-login" : "login"); else setLogoutError(error instanceof Error ? error.message : dashboardText("ออกจากระบบไม่สำเร็จ")); }
+    const leave = () => role === "Admin" ? window.location.replace("/admin/login") : navigate("login");
+    try { await logout(); leave(); }
+    catch (error) { if (error instanceof ApiError && error.status === 401) leave(); else setLogoutError(error instanceof Error ? error.message : dashboardText("ออกจากระบบไม่สำเร็จ")); }
   };
   const navigate = (target: Page) => { setMenuOpen(false); go(target); };
   useEffect(() => { setMenuOpen(false); }, [page]);

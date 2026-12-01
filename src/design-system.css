@@ -1,14 +1,14 @@
 /* Shared visual tokens. Brand blue/cyan and semantic status colors are intentional. */
 :root {
   --font-ui: var(--font-line-seed), Tahoma, Arial, sans-serif;
-  --action: #111111;
-  --action-hover: #262626;
+  --action: #0b2d5b;
+  --action-hover: #123e7a;
   --text-primary: #171717;
   --text-secondary: #525252;
   --surface: #ffffff;
   --surface-secondary: #f5f5f5;
   --border-neutral: #e5e5e5;
-  --focus-ring: #111111;
+  --focus-ring: #0b2d5b;
   --on-action: #ffffff;
   --ink: var(--text-primary);
   --muted: var(--text-secondary);
@@ -26,10 +26,12 @@ textarea { font-size: inherit; }
 .portal-side nav button, .portal-side > button { line-height: 1.6; }
 .portal-form input, .portal-form select, .portal-form textarea,
 .merchant-panel input, .merchant-panel select, .merchant-panel textarea { font-size: 16px; }
-:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+:where(button, a, input, select, textarea, summary, [tabindex]:not(:is(h1, h2)[tabindex="-1"])):focus-visible {
   outline: 3px solid var(--focus-ring); outline-offset: 3px;
   box-shadow: 0 0 0 2px var(--surface);
 }
+:is(h1, h2)[tabindex="-1"]:focus { outline: none; }
+:lang(th) :is(.kicker, .eyebrow) { letter-spacing: normal; }
 .app .primary-button, .primary-button, .login-submit,
 .shortcut-search button, .villa-discovery-message button {
   background: var(--action); color: var(--on-action); border-color: var(--action);
@@ -89,8 +91,8 @@ textarea { font-size: inherit; }
 .villa-discovery-skeleton > div {
   background-image: linear-gradient(110deg, var(--border-neutral) 25%, var(--surface-secondary) 45%, var(--border-neutral) 65%);
 }
-.app :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible,
-.portal :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+.app :where(button, a, input, select, textarea, summary, [tabindex]:not(:is(h1, h2)[tabindex="-1"])):focus-visible,
+.portal :where(button, a, input, select, textarea, summary, [tabindex]:not(:is(h1, h2)[tabindex="-1"])):focus-visible {
   outline: 3px solid var(--focus-ring); outline-offset: 3px;
   box-shadow: 0 0 0 2px var(--surface);
 }
@@ -102,10 +104,10 @@ textarea { font-size: inherit; }
   color: var(--on-action); background: var(--action); border-color: var(--action);
 }
 
-/* Text fields keep their container's focus indicator without an inner frame. */
-input:not([type]),
-input:is([type="text"], [type="email"], [type="password"], [type="search"], [type="tel"], [type="url"], [type="number"]),
-textarea {
+/* Framed input groups draw focus on their container. Standalone fields draw their own frame. */
+input:not([type]):not(.standalone-field),
+input:is([type="text"], [type="email"], [type="password"], [type="search"], [type="tel"], [type="url"], [type="number"]):not(.standalone-field),
+textarea:not(.standalone-field) {
   border: 0 !important;
   outline: none !important;
   box-shadow: none !important;
@@ -217,3 +219,49 @@ textarea {
 .subscription-status.status-expired { background:#ffedd5; color:#7c2d12; }
 .subscription-status.status-suspended { background:#fee2e2; color:#991b1b; }
 .subscription-status.status-inactive { background:#e2e8f0; color:#334155; }
+
+.home-discovery .home-shortcuts { padding-block: clamp(16px, 3vw, 32px); }
+.home-search-title { margin: 0 0 12px; color: var(--action); font-size: clamp(1.4rem, 3.2vw, 2.1rem); line-height: 1.35; }
+.home-discovery .vc-banner-slide:has(.vc-banner-copy :is(h2,p))::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(4 20 43 / 72%), rgb(4 20 43 / 52%) 65%, rgb(4 20 43 / 26%)); }
+.home-discovery .shortcut-grid { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 10px 0 0; }
+.home-discovery .shortcut-item { flex-direction: row; justify-content: flex-start; gap: 7px; min-height: 44px; padding: 5px 2px; border-radius: 4px; color: var(--action); }
+.home-discovery .shortcut-item:hover { background: transparent; color: var(--action-hover); text-decoration: underline; text-underline-offset: 3px; }
+.home-discovery .shortcut-item:focus-visible { outline-color: var(--focus-ring); }
+.home-discovery .shortcut-icon, .home-discovery .shortcut-item:hover .shortcut-icon { width: 23px; height: 23px; border: 0; background: none; box-shadow: none; color: inherit; transform: none; }
+.home-discovery .shortcut-icon :is(svg, img) { width: 21px; height: 21px; }
+.home-discovery :is(.shortcut-label, .shortcut-search-hint), .province-section .province-chips button { font-size: 13px; }
+.province-section .province-chips button { min-height: 44px; }
+.discovery-villa-body small { color: var(--text-secondary); font-size: 13px; }
+.public-footer .footer-grid :is(button, small), .public-footer .footer-grid > div:not(.footer-brand) > a, .public-footer .footer-bottom :is(button, span) { color: rgb(255 255 255 / 82%); font-size: 13px; opacity: 1; }
+.public-footer :is(a, button):focus-visible { outline-color: white; }
+
+.scan-intro h1 { font-size: clamp(1.55rem, 5vw, 2.2rem); text-wrap: balance; }
+.scan-intro p { color: rgb(255 255 255 / 82%); font-size: 13px; }
+.scanner-card .scanner-actions { margin-top: 0; }
+.scanner-actions :is(button, label) { gap: 8px; min-height: 44px; }
+.scanner-camera-panel { margin-top: 16px; }
+.scanner-progress { margin: 12px 0 0; color: var(--text-secondary); font-size: 14px; }
+.scanner-reference { display: grid; gap: 8px; margin: 18px 0 0; }
+.scanner-reference-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.scanner-reference-input input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid #667085; border-radius: 10px; background: var(--surface); color: var(--text-primary); padding: 8px 10px; }
+.scanner-reference-input button { padding-inline: 12px; min-height: 44px; }
+.scanner-card .scanner-error { grid-template-columns: auto minmax(0, 1fr); color: #9b1c12; font-size: 14px; }
+
+.villa-create-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; gap: 8px; }
+.villa-create-steps li { display: flex; align-items: center; gap: 8px; min-width: 0; padding-block: 6px; color: var(--text-secondary); font-size: 14px; }
+.villa-create-steps li[aria-current="step"] { color: var(--action); font-weight: 700; }
+.villa-create-steps li span { display: grid; flex: 0 0 25px; min-height: 25px; place-items: center; border: 1px solid var(--border-neutral); border-radius: 50%; }
+.villa-create-steps li[aria-current="step"] span { color: var(--on-action); background: var(--action); border-color: var(--action); }
+.villa-create-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.villa-create-panel:not([hidden]) { display: grid; gap: 13px; }
+.villa-create-summary { display: grid; gap: 8px; margin: 0; }
+.villa-create-summary :is(dt, dd) { margin: 0; overflow-wrap: anywhere; }
+.villa-create-summary dt { font-weight: 700; }
+.villa-create-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.villa-create-actions button { min-height: 44px; }
+.villa-create-actions .primary-button { margin-inline-start: auto; }
+@media (max-width: 560px) {
+  .villa-create-steps li { flex-direction: column; align-items: flex-start; font-size: 13px; line-height: 1.5; }
+  .villa-create-steps li span { width: 25px; }
+  .villa-create-actions .primary-button { flex: 1 0 100%; margin-inline-start: 0; }
+}

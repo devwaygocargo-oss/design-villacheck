@@ -317,8 +317,6 @@ export default function AdminCms({
     }
   }
   const [homePanel,setHomePanel]=useState("hero");
-  const [cmsSite,setCmsSite]=useState("");
-  useEffect(()=>setCmsSite(window.location.host),[]);
   const chooseSection=(key:Tab)=>{setTab(key);if(content&&key==="articles"&&!content.articles.some(article=>article.id===articleId))setArticleId(content.articles[0]?.id||"");if(key==="media"||key==="advertising")void refreshMedia().catch(e=>setError(e.message));if(key==="advertising")setVisitedAds(true)};
   const currentSection=cmsSections.find(section=>section.id===tab)!;
 
@@ -339,7 +337,7 @@ export default function AdminCms({
       {dialog}<div className="portal-head">
         <div>
           <h1>{uiText("จัดการเว็บไซต์ CMS")}</h1>
-          <p>{uiText("เลือกส่วนที่ต้องการแก้ไข แล้วบันทึกร่างก่อนเผยแพร่")}</p>{cmsSite&&<small className="cms-site-badge">{uiText("กำลังแก้ไขเว็บไซต์")}: {cmsSite}</small>}
+          <p>{uiText("เลือกส่วนที่ต้องการแก้ไข แล้วบันทึกร่างก่อนเผยแพร่")}</p>
         </div>
         <button
           disabled={busy}
@@ -365,9 +363,7 @@ export default function AdminCms({
         <>
           <div className="cms-toolbar cms-workflow-toolbar">
             <div className="cms-workflow-status"><strong className={"cms-status-badge "+(dirty?"is-dirty":state.draft.revision!==state.published.revision?"is-draft":"is-published")} role="status">{uiText(dirty?"มีการแก้ไขที่ยังไม่บันทึก":state.draft.revision!==state.published.revision?"มีร่างรอเผยแพร่":"เผยแพร่ล่าสุดแล้ว")}</strong>
-            <span>{uiText("ร่าง v")}{state.draft.revision}{uiText(" · เผยแพร่ v")}{state.published.revision}
-              {dirty ? uiText(" · ยังไม่บันทึก") : ""}
-            </span><small>{uiText(dirty?"บันทึกร่างก่อนจึงจะเผยแพร่ได้":"Preview เพื่อตรวจหน้าเว็บก่อนเผยแพร่")}</small></div>
+            <small>{uiText(dirty?"บันทึกร่างก่อนจึงจะเผยแพร่ได้":"Preview เพื่อตรวจหน้าเว็บก่อนเผยแพร่")}</small></div>
             <div className="button-row">
               <button
                 disabled={busy || !dirty}
@@ -847,6 +843,8 @@ export default function AdminCms({
                 {a && (
                   <>
                     <div className="cms-article-languages">
+                      <Field label={locale==="en"?"Author":"ผู้เขียน"} value={a.author||""} onChange={author=>change({...content,articles:content.articles.map(x=>x.id===a.id?{...x,author}:x)})}/>
+                      <label>{locale==="en"?"Publication date":"วันที่เผยแพร่"}<input type="date" value={a.publishedOn||""} onChange={e=>change({...content,articles:content.articles.map(x=>x.id===a.id?{...x,publishedOn:e.target.value}:x)})}/></label>
                       {(["th","en"] as const).map(language=>{
                         const english=language==="en",values=english?a.en:a;
                         const update=(patch:Partial<typeof a>)=>change({...content,articles:content.articles.map(x=>x.id===a.id?{...x,...patch}:x)});
@@ -1011,6 +1009,10 @@ export default function AdminCms({
                   ["name", uiText("ชื่อเว็บไซต์")],
                   ["description", uiText("คำอธิบายเว็บไซต์ / SEO")],
                   ["email", uiText("อีเมลติดต่อ")],
+                  ["legalName", locale==="en"?"Verified company name":"ชื่อนิติบุคคลตามทะเบียน"],
+                  ["registrationNumber", locale==="en"?"Company registration number":"เลขทะเบียนนิติบุคคล"],
+                  ["registeredAddress", locale==="en"?"Registered company address":"ที่อยู่บริษัทตามทะเบียน"],
+                  ["teamContact", locale==="en"?"Responsible team":"ทีมที่รับผิดชอบ"],
                   ["phone", uiText("เบอร์โทร")],
                   ["hours", uiText("เวลาทำการ")],
                   ["facebook", "Facebook URL"],
@@ -1020,7 +1022,7 @@ export default function AdminCms({
                   <Field
                     key={key}
                     label={label}
-                    value={content.site[key]}
+                    value={content.site[key]||""}
                     onChange={(value) =>
                       change({
                         ...content,

@@ -40,7 +40,7 @@ async function request<T>(path: string, data?: unknown, options?:ApiOptions): Pr
     const message=value.error||translateUi("ดำเนินการไม่สำเร็จ",locale);
     throw Object.assign(new ApiError(response.status,message+(response.status===429&&retryAfter?locale==="en"?` Try again in ${retryAfter} seconds.`:` ลองใหม่ใน ${retryAfter} วินาที`:"")),{code:value.code,retryAfter});
   }
-  if (data !== undefined && (path.startsWith("/auth/") || path.startsWith("/otp/") || path==="/user/merchant-registration")) {
+  if (data !== undefined && !(path === "/auth/admin-login" && value.mfaRequired === true) && (path.startsWith("/auth/") || path.startsWith("/otp/") || path==="/user/merchant-registration")) {
     sessionEpoch++
     try{localStorage.setItem("villacheck:auth-session-changed",String(Date.now()))}catch{/* No credentials or responses persisted. */}
     window.dispatchEvent(new Event("auth-session-changed"))
@@ -83,9 +83,11 @@ export async function authenticate(email: string,password: string) {
  csrf=session.csrf
  return session.user
 }
-export async function authenticateAdmin(email:string,password:string) {
-  const session=await api<{user:Account;csrf:string}>("/auth/admin-login",{email,password});
-  csrf=session.csrf;return session.user;
+export async function authenticateAdmin(email:string,password:string,verification:{context?:"owner";challengeId?:string;code?:string}={}) {
+  const response=await api<{user:Account;csrf:string}|{mfaRequired:true;challengeId:string}>("/auth/admin-login",{email,password,...verification});
+  if ("mfaRequired" in response) return response;
+  csrf=response.csrf;
+  return response.user;
 }
 export async function logout() {
   await currentAccount()

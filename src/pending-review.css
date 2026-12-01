@@ -1,4 +1,16 @@
 .pending-review{padding:24px!important}
+.pending-review-document-focus .pending-review-hero{grid-template-columns:minmax(0,1fr)}
+.pending-review-document-focus .pending-review-cover{display:none}
+.pending-review-document-focus .pending-review-summary{gap:8px}
+.pending-review-document-focus .pending-review-facts{max-width:720px}
+.review-document-picker{display:grid;gap:6px;margin:14px 0;font-weight:600}
+.review-document-picker select{display:block;width:100%;min-width:0;max-width:100%;min-height:44px;border:1px solid #a8bdc5;border-radius:8px;padding:8px;background:#fff;color:#17384b}
+.ownership-documents .document-history li{overflow-wrap:anywhere;margin:6px 0}
+.ownership-documents .document-card-list article>label,.ownership-documents .document-card-list article>fieldset>label{display:grid;gap:6px;margin-top:12px}
+.ownership-documents textarea{width:100%;max-width:100%;min-height:72px;padding:9px 12px;border:1px solid #8ba1a8;border-radius:8px;background:#fff;color:#183c44}
+.ownership-documents textarea:focus-visible,.review-document-picker select:focus-visible{outline:2px solid #116270;outline-offset:2px}
+.ownership-documents .pending-review-original-document .button-row{gap:16px;align-items:center}
+.ownership-documents .pending-review-original-document a{display:inline-flex;align-items:center;min-height:42px;text-decoration:underline}
 .pending-review-hero{display:grid;grid-template-columns:minmax(240px,360px) minmax(0,1fr);gap:28px;align-items:start}
 .pending-review-cover{margin:0;min-width:0}
 .pending-review-cover figcaption{font-size:14px;font-weight:700;margin-bottom:10px;color:#17384b}

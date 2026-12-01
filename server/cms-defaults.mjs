@@ -4,18 +4,19 @@ import {statusGuideBlocks} from "./status-guide.mjs";
 import {expandedNews} from "./news-content.mjs";
 import {presentationDefaults} from "./cms-presentation.mjs";
 import {discoveryDefaults,newsSectionDefault} from "./cms-home-config.mjs";
+import {articleTeasers, helpQuestions, pageCopy} from "./public-guide-copy.mjs";
 const pages = {
   about: {
     kicker: "ABOUT VILLACHECK",
     title: "เกี่ยวกับ VillaCheck",
-    description: "Trust before transfer.",
-    body: "VillaCheck เป็นแพลตฟอร์มตรวจสอบข้อมูลที่พัก ช่องทางติดต่อ และบัญชีรับเงิน เพื่อช่วยให้ผู้ใช้งานมีข้อมูลประกอบการตัดสินใจก่อนโอน",
+    description: pageCopy.about.description[1],
+    body: pageCopy.about.body[1],
   },
   "verification-standard": {
     kicker: "VERIFICATION STANDARD",
     title: "มาตรฐานการตรวจสอบ",
-    description: "หลักการตรวจสอบข้อมูลของ VillaCheck",
-    body: "กระบวนการตรวจสอบครอบคลุมข้อมูลตัวตน ช่องทางติดต่อ บัญชีรับเงิน QR Reference วันตรวจสอบล่าสุด และวันหมดอายุของสถานะ",
+    description: pageCopy["verification-standard"].description[1],
+    body: pageCopy["verification-standard"].body[1],
   },
   "owner-guide": {
     kicker: "MERCHANT GUIDE",
@@ -152,12 +153,12 @@ const initialCmsDefaults = {
   articles: Object.entries(articles).map(([title, body], i) => ({
     id: "guide-" + (i + 1),
     title,
-    description: "คำแนะนำจาก VillaCheck สำหรับการตรวจสอบข้อมูลที่พัก",
+    description: articleTeasers["guide-" + (i + 1)][0],
     body,
     ...expandedNews(i),
     visible: true,
   })),
-  faqs: [],
+  faqs: helpQuestions.map(q => ({id: q.id, question: q.th[0], answer: q.th[1], visible: true})),
 }
 
 // Default homepage and article illustrations each use a different licensed photo.

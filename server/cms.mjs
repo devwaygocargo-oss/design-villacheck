@@ -159,6 +159,10 @@ function normalizeCms(data) {
     ]),
   )
   if (!site.name.trim()) fail(400, "กรุณาระบุชื่อเว็บไซต์")
+  for(const key of ['legalName','registrationNumber','registeredAddress','teamContact']){
+    if(data.site[key])site[key]=string(data.site[key],key==='registeredAddress'?800:180).trim();
+  }
+  if(site.registrationNumber&&!/^\d{13}$/.test(site.registrationNumber))fail(400,'เลขทะเบียนนิติบุคคลต้องมี 13 หลัก');
   if (site.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(site.email))
     fail(400, "อีเมลไม่ถูกต้อง")
   if (site.phone && !/^[+0-9 ()-]{6,30}$/.test(site.phone))
@@ -250,8 +254,12 @@ function normalizeCms(data) {
     list(data.articles, 100).map((a) => {
       if (typeof a.visible !== "boolean" || !a.title?.trim())
         fail(400, "บทความต้องมีชื่อและสถานะ")
+      const publishedOn=a.publishedOn?string(a.publishedOn,10):'';
+      if(publishedOn&&(!/^\d{4}-\d{2}-\d{2}$/.test(publishedOn)||!Number.isFinite(Date.parse(publishedOn))||new Date(publishedOn).toISOString().slice(0,10)!==publishedOn))fail(400,'วันที่เผยแพร่ไม่ถูกต้อง');
       return {
         id: slug(a.id),
+        ...(a.author?{author:string(a.author,160).trim()}:{}),
+        ...(publishedOn?{publishedOn}:{}),
         title: string(a.title, 300),
         description: string(a.description),
         body: string(a.body, 30000),
@@ -450,6 +458,10 @@ export async function adminCms(db, user, req, path, readBody, config={}) {
       fail(409, "มีผู้แก้ไขเนื้อหาก่อนหน้า กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก")
     await initializeCmsChanges(db)
     if (path.endsWith("/publish")) {
+      if(user.businessPermissions&&!user.businessPermissions.includes('payments.review') &&
+         ['paymentInstructions','paymentQrImage'].some(key=>(published.content.site[key]||'')!==(current.content.site[key]||''))){
+        fail(403,'เฉพาะผู้ได้รับสิทธิ์การเงินจึงเผยแพร่การเปลี่ยนแปลงข้อมูลชำระเงินได้');
+      }
       await assertCmsCoreUnchanged(db,user,config,published.content,current.content);
       if (!current.revision) fail(400, "กรุณาบันทึกร่างก่อนเผยแพร่")
       // Keep the preceding version, including the original site, available for rollback.
@@ -479,6 +491,13 @@ export async function adminCms(db, user, req, path, readBody, config={}) {
       ? data.historyId ? restored?.kind==="cms" ? restored.snapshot.content : null : history.find((x) => x.revision === data.version)?.content
       : data.content
     if (!source) fail(404, "ไม่พบเวอร์ชัน")
+    if(user.businessPermissions&&!user.businessPermissions.includes('payments.review') && source.site){
+      for(const field of ['paymentInstructions','paymentQrImage']){
+        const incoming=source.site[field],stored=current.content.site[field]||'';
+        if(incoming&&incoming!==stored)fail(403,'เฉพาะผู้ได้รับสิทธิ์การเงิน');
+        source.site[field]=stored;
+      }
+    }
     await assertCmsCoreUnchanged(db,user,config,current.content,validateCms(source));
     const draft = {
       revision: current.revision + 1,

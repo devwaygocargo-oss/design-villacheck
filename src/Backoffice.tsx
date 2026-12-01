@@ -11,6 +11,8 @@ import {t as translateSystem} from "./locale"
 import {localeTag} from "./locale"
 import PackageComingSoon from './PackageComingSoon'
 import DocumentManagement from './DocumentManagement'
+import VillaCountWarnings from './VillaCountWarnings'
+import {villaFactWarnings} from '../server/public-villa-facts'
 import {t,formatDate,useLocale} from './locale'
 import {uiText,getLocale} from "./uiLanguage";
 import {propertyName} from "./propertyNames";
@@ -22,7 +24,8 @@ import OwnershipDocuments from "./OwnershipDocuments";
 import { villaStatusBadge } from "./villaStatus";
 import OmiseCheckout from "./OmiseCheckout"
 import {lastAdminPage} from "./navigation";
-import PropertyDetails,{type Details} from "./PropertyDetails";
+import PropertyDetails from "./PropertyDetails";
+import PublicPropertyProfile,{type VerificationVilla} from "./PublicPropertyProfile";
 import {useCopy} from "./cms";
 import OwnerVerification from "./OwnerVerification";
 import HomeLogoLink from "./HomeLogoLink";
@@ -31,7 +34,7 @@ import SocialMaterials from "./SocialMaterials";
 import Reviews from "./Reviews";
 import PaymentQr from "./PaymentQr";
 import VillaPackagePanel from "./VillaPackagePanel";
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { PortalShell, type Page } from "./prototype"
 import type { Document, MerchantVilla, Store, Invoice } from "./merchantStore"
 import { api, currentAccount, ApiError } from "./api"
@@ -102,6 +105,15 @@ export function VillaQr({ villa, admin = false }: { villa: Pick<MerchantVilla,"n
   )
 }
 
+const villaDraftFields = ["name", "nameEn", "description", "province", "merchant", "email", "phone", "bankName", "accountName", "accountNumber", "guestCapacity"] as const;
+type VillaDraftFields = Record<(typeof villaDraftFields)[number], string>;
+type SavedVillaDraft = { fields: Partial<VillaDraftFields>; revision: number };
+const draftLength:Partial<Record<keyof VillaDraftFields,number>>={province:100,email:320,phone:30,accountNumber:50};
+
+function draftValues(form: VillaDraftFields) {
+  return Object.fromEntries(villaDraftFields.map(field=>[field,form[field].trim()])) as VillaDraftFields;
+}
+
 export default function Backoffice({
   page,
   go,
@@ -113,7 +125,8 @@ export default function Backoffice({
   initialItem?: string
   initialPackage?: string
 }) {
-  useLocale()
+  const {locale}=useLocale()
+  const copy=(th:string,en:string)=>locale==='en'?en:th;
   const admin = page.startsWith("admin-")
   const [store, setStore] = useState<Store | null>(null)
   const [displayName, setDisplayName] = useState("")
@@ -242,20 +255,78 @@ export default function Backoffice({
   }
   const [photo,setPhoto]=useState<Document|null>(null);
   useEffect(()=>setPhoto(null),[selected,page]);
-  const [draftRevision,setDraftRevision]=useState(0);
-  const [savedDraft,setSavedDraft]=useState<Partial<typeof form>|null>(null);
+  const draftRevision=useRef(0),draftScope=useRef(0),draftSavedFields=useRef("");
+  const draftWrite=useRef<Promise<{draft:SavedVillaDraft}>|null>(null);
+  const [draftAvailable,setDraftAvailable]=useState(false);
+  const [draftStatus,setDraftStatus]=useState<"idle"|"saved"|"error"|"conflict">("idle");
   const [draftBusy,setDraftBusy]=useState(false);
   const [draftLoading,setDraftLoading]=useState(false);
+  const [addVillaStep,setAddVillaStep]=useState(0);
+  const addStepTitle=useRef<HTMLHeadingElement>(null);
+  const addVillaDetails=useRef<HTMLDivElement>(null);
+  const adding = page === "owner-add-villa" || page === "owner-onboarding-villa";
   const initializedEdit = useRef("");
   useEffect(()=>{
-    if(!store?.user.id||!["owner-add-villa","owner-onboarding-villa"].includes(page))return;
+    if(!store?.user.id||!adding)return;
     setSelected("");setUpload(null);setPhoto(null);
     const initial={name:"",nameEn:"",description:"",province:"",merchant:"",email:"",guestCapacity:"1",photoUrl:"",photoTakenAt:"",phone:"",bankName:"",accountName:"",accountNumber:""};
-    setForm({...initial,package:""});setDraftRevision(0);setSavedDraft(null);createAttempt.current=null;
-    let active=true;setDraftLoading(true);
-    void api<{draft:{fields:Partial<typeof form>;revision:number}|null}>("/merchant/villa-draft").then(data=>{if(!active)return;setDraftRevision(data.draft?.revision??0);setSavedDraft(data.draft?.fields??null)}).catch(error=>{if(active&&!(error instanceof ApiError&&[403,404].includes(error.status)))setMessage(error instanceof Error?error.message:translateSystem("โหลดฉบับร่างไม่สำเร็จ"))}).finally(()=>{if(active)setDraftLoading(false)});
-    return()=>{active=false};
-  },[page,store?.user.id]);
+    const scope=++draftScope.current;
+    setForm({...initial,package:""});draftRevision.current=0;draftSavedFields.current=JSON.stringify(draftValues(initial));createAttempt.current=null;
+    setAddVillaStep(0);setDraftStatus("idle");setDraftBusy(false);setDraftAvailable(false);setDraftLoading(true);
+    const load=async()=>{
+      // Finish any save from the previous visit before reading its revision.
+      await draftWrite.current?.catch(()=>{});
+      if(draftScope.current!==scope)return;
+      const {draft}=await api<{draft:SavedVillaDraft|null}>("/merchant/villa-draft");
+      if(draftScope.current!==scope)return;
+      draftRevision.current=draft?.revision??0;
+      const restored={...initial,...draft?.fields,package:""};
+      draftSavedFields.current=JSON.stringify(draftValues(restored));
+      setForm(restored);
+      setDraftAvailable(true);
+      if(draft&&Object.keys(draft.fields).length)setDraftStatus("saved");
+    };
+    void load().catch(()=>{if(draftScope.current===scope)setDraftStatus("error");}).finally(()=>{if(draftScope.current===scope)setDraftLoading(false);});
+    return()=>{draftScope.current++;};
+  },[adding,store?.user.id]);
+
+  const saveDraft=useCallback(async(fields:VillaDraftFields)=>{
+    if(draftWrite.current||busyRef.current||preparingMediaRef.current||createAttempt.current)return;
+    const serialized=JSON.stringify(fields);
+    if(serialized===draftSavedFields.current)return;
+    const scope=draftScope.current;
+    setDraftBusy(true);
+    const request=api<{draft:SavedVillaDraft}>("/merchant/villa-draft",{fields,expectedRevision:draftRevision.current});
+    draftWrite.current=request;
+    try {
+      const {draft}=await request;
+      if(draftScope.current!==scope)return;
+      draftRevision.current=draft.revision;
+      draftSavedFields.current=serialized;
+      setDraftStatus("saved");
+    } catch(error) {
+      if(draftScope.current===scope)setDraftStatus(error instanceof ApiError&&error.status===409?"conflict":"error");
+    } finally {
+      if(draftWrite.current===request)draftWrite.current=null;
+      if(draftScope.current===scope)setDraftBusy(false);
+    }
+  },[]);
+
+  useEffect(()=>{
+    if(!adding||!draftAvailable||draftBusy||busy||preparingMedia||draftStatus==="error"||draftStatus==="conflict"||createAttempt.current)return;
+    const fields=draftValues(form);
+    if(JSON.stringify(fields)===draftSavedFields.current)return;
+    const timer=window.setTimeout(()=>void saveDraft(fields),1000);
+    return()=>window.clearTimeout(timer);
+  },[adding,busy,draftAvailable,draftBusy,draftStatus,form,preparingMedia,saveDraft]);
+
+  const unsavedVillaDraft = adding&&!draftLoading&&(Boolean(upload||photo)||JSON.stringify(draftValues(form))!==draftSavedFields.current);
+  useEffect(()=>{
+    if(!unsavedVillaDraft)return;
+    const keepDraft=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    window.addEventListener("beforeunload",keepDraft);
+    return()=>window.removeEventListener("beforeunload",keepDraft);
+  },[unsavedVillaDraft]);
   useEffect(()=>{
     if(page !== "owner-villa-edit") initializedEdit.current = "";
     if(!["owner-villa-edit","owner-villa-detail"].includes(page))return;
@@ -266,18 +337,36 @@ export default function Backoffice({
     setSelected(v.id);
     setForm(current=>({...current,name:v.name,nameEn:v.nameEn || "",description:v.propertyDescription||"",photoTakenAt:v.photoTakenAt || "",province:v.province,merchant:v.merchant,email:v.email,guestCapacity:v.guestCapacity == null ? "" : String(v.guestCapacity),photoUrl:v.photoUrl||"",phone:v.phone,bankName:v.bankName,accountName:v.accountName,accountNumber:v.accountNumber,package:v.packageId}));
   },[initialItem,store,page]);
+  const changeAddStep=(step:number)=>{
+    setAddVillaStep(step);
+    window.requestAnimationFrame(()=>addStepTitle.current?.focus());
+  };
+  const nextAddStep=()=>{
+    if(draftLoading||busyRef.current||preparingMediaRef.current||uploading||photoUploading)return;
+    if(addVillaStep===0){
+      const invalid=Array.from(addVillaDetails.current?.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>("input,textarea")??[]).find(field=>!field.checkValidity());
+      if(invalid){invalid.reportValidity();return;}
+    }
+    if(addVillaStep===1&&(!upload||replacementInvalid)){
+      setMessage(copy("กรุณาแนบหลักฐานการเป็นเจ้าของที่พักก่อนตรวจทาน", "Attach proof of ownership before continuing."));
+      return;
+    }
+    setMessage("");
+    changeAddStep(Math.min(2,addVillaStep+1));
+  };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if(addVillaStep<2){nextAddStep();return;}
     if (!upload) {
       setMessage(translateSystem("กรุณาแนบเอกสารแสดงกรรมสิทธิ์ Villa ก่อนส่งตรวจสอบ"))
       return
     }
-    if(photoUploading||preparingMediaRef.current||busyRef.current)return;
+    if(photoUploading||preparingMediaRef.current||busyRef.current||draftWrite.current)return;
     preparingMediaRef.current=true;setPreparingMedia(true);
     try{
     const mediaUploads=await mediaDraft.current?.prepare()||[];
     const submittedPhoto=photo?.uploadId?{name:photo.name,type:photo.type,uploadId:photo.uploadId}:photo;
-    const payload={...form,draftRevision,packageId:store?.subscription?.packageId,document:upload,photo:submittedPhoto,mediaUploads};
+    const payload={...form,draftRevision:draftRevision.current,packageId:store?.subscription?.packageId,document:upload,photo:submittedPhoto,mediaUploads};
     const encoded=JSON.stringify(payload);
     if(createAttempt.current?.payload!==encoded)createAttempt.current={payload:encoded,requestKey:crypto.randomUUID()};
     const next = await perform(
@@ -318,7 +407,6 @@ export default function Backoffice({
   const phase1=["PRELAUNCH","PHASE1","PHASE1_PUBLIC","STAGING_INTERACTIVE","MEMBER_PREVIEW"].includes(store.releaseMode||"")
   const currentVillas = store.villas.filter(v => !v.archived)
   const active = store.villas.find((v) => v.id === selected)
-  const adding = page === "owner-add-villa" || page === "owner-onboarding-villa"
   const billing = page === "owner-package" || page === "admin-payments"
   const dashboard = page.endsWith("dashboard")
   const editing = page === "owner-villa-edit"
@@ -370,7 +458,7 @@ export default function Backoffice({
                 <div className="button-row">
                   {admin ? <>
                     <a className="outline-button" href={`${v.document.data}?preview=1`} target="_blank" rel="noreferrer">{translateSystem("เปิดเอกสารที่แนบ")}</a>
-                    {v.status === "pending" && <button className="primary-button" onClick={()=>go("admin-pending-villas")}>{translateSystem("เปิดคิว Villa รออนุมัติ")}</button>}
+                    {v.status === "pending" && <button className="primary-button" onClick={()=>go("admin-pending-villas",v.id)}>{translateSystem("เปิดคิว Villa รออนุมัติ")}</button>}
                     {v.status === "approved" && <button className="primary-button" onClick={()=>go("admin-approved-villas")}>{translateSystem("ดู Villa ที่อนุมัติแล้ว")}</button>}
                   </> : <button
                     className="outline-button"
@@ -403,11 +491,14 @@ export default function Backoffice({
     <PaymentPanel key={paymentInvoice.id} invoice={paymentInvoice} admin={false} instructions={paymentInvoice.paymentInstructions ?? store.paymentInstructions} configured={store.paymentConfigured} demo={store.demoMode} busy={busy} perform={perform}/>
   </PortalShell>
   return (
-    <PortalShell phase1={phase1} role={admin ? "Admin" : "Merchant"} page={page} go={go}>
+    <PortalShell phase1={phase1} role={admin ? "Admin" : "Merchant"} page={page} go={(next,item)=>{
+      if(next!==page&&unsavedVillaDraft&&!window.confirm(copy("ออกจากหน้านี้หรือไม่ รูป เอกสาร หรือข้อความที่ยังไม่บันทึกต้องใส่ใหม่", "Leave this page? You will need to reselect files and re-enter any unsaved text.")))return;
+      go(next,item);
+    }}>
       {!admin&&store.user.capabilities?.user&&<button className="text-button" onClick={()=>go("user-dashboard")}>{translateSystem("กลับไปบัญชี User")}</button>}
       {page === "owner-dashboard" && displayName && <p className="user-greeting">{translateSystem("สวัสดี")}{" "}{displayName}</p>}
       {freePeriodBanner}
-      {dashboard&&<MembershipDashboardCard role={admin?"admin":"merchant"} go={go}/>}
+      {dashboard&&admin&&<MembershipDashboardCard role="admin" go={go}/>}
       <div className="portal-head">
         <div>
           <span className="kicker">
@@ -490,17 +581,27 @@ export default function Backoffice({
           </div>
         </>
       )}
-      {!admin&&dashboard&&<Phase2Countdown rows={store.villas.map(v=>({id:v.id,name:v.name,access:v.phase2Access}))}/>}
-      {!admin&&dashboard&&<MerchantQrScans villas={store.villas} go={go} onRefresh={async()=>{setStore(await api<Store>("/state"))}}/>}
       {!admin && dashboard && <MerchantOverview go={go} summary={store.merchantActions} onRefresh={async()=>{setStore(await api<Store>("/state"))}}/>}
       {!admin&&dashboard&&store.villas.length===0&&store.user.capabilities?.user&&<section className="merchant-panel merchant-empty"><h2>{translateSystem("เริ่มต้นจาก Villa แรก")}</h2><p>{translateSystem("คุณยังไม่มีที่พัก เพิ่มได้เมื่อพร้อม หรือกลับไปใช้บัญชี User")}</p><button className="primary-button" onClick={()=>go("owner-add-villa")}>{translateSystem("+ เพิ่มที่พัก")}</button></section>}
+      {!admin&&dashboard&&<Phase2Countdown rows={store.villas.map(v=>({id:v.id,name:v.name,access:v.phase2Access}))}/>}
+      {!admin&&dashboard&&<MembershipDashboardCard role="merchant" go={go}/>}
+      {!admin&&dashboard&&<MerchantQrScans villas={store.villas} go={go} onRefresh={async()=>{setStore(await api<Store>("/state"))}}/>}
       {adding ? (
         <>
-        <PropertyWriteFieldset><form className="portal-form merchant-panel merchant-create-form" onSubmit={submit}>
-          <h2>{translateSystem("ข้อมูลที่พักและผู้ประกอบการ")}</h2>
-          {savedDraft&&<button type="button" className="outline-button" disabled={busy||draftBusy||draftLoading} onClick={()=>setForm(current=>({...current,...savedDraft}))}>{translateSystem("ใช้ฉบับร่างที่บันทึกไว้")}</button>}
-          <p>{translateSystem("กรอกชื่อที่พักทั้งภาษาไทยและภาษาอังกฤษ เพื่อให้ลูกค้าค้นหาได้จากทั้งสองชื่อ ใช้ชื่อเดียวกับป้ายที่พักและช่องทางทางการ")}</p>
-          <div className="merchant-form-grid">
+        <PropertyWriteFieldset><form className="portal-form merchant-panel merchant-create-form" onSubmit={submit} noValidate>
+          <ol className="villa-create-steps" aria-label={copy("ขั้นตอนเพิ่มที่พัก", "Add property steps")}>
+            {[copy("ข้อมูลที่พัก", "Property details"),copy("หลักฐานและรูป", "Documents and photos"),copy("ตรวจทานและส่ง", "Review and submit")].map((label,index)=><li key={label} aria-current={index===addVillaStep?"step":undefined}><span>{index+1}</span>{label}</li>)}
+          </ol>
+          <h2 tabIndex={-1} ref={addStepTitle}>{[copy("ข้อมูลที่พักและผู้ประกอบการ", "Property and operator details"),copy("หลักฐานและรูปที่พัก", "Documents and property photos"),copy("ตรวจทานก่อนส่ง", "Review before submitting")][addVillaStep]}</h2>
+          {draftLoading&&<p role="status">{copy("กำลังโหลดฉบับร่าง", "Loading your draft")}</p>}
+          {draftBusy&&<p role="status">{copy("กำลังบันทึกฉบับร่าง", "Saving your draft")}</p>}
+          {!draftBusy&&draftStatus==="saved"&&JSON.stringify(draftValues(form))===draftSavedFields.current&&<p role="status">{copy("บันทึกข้อมูลฉบับร่างแล้ว รูปและเอกสารต้องเลือกใหม่หากออกจากหน้านี้", "Your draft details are saved. Choose photos and documents again if you leave this page.")}</p>}
+          {!draftBusy&&draftStatus==="error"&&<p role="alert">{copy("บันทึกหรือโหลดฉบับร่างไม่ได้ ข้อมูลที่กรอกยังอยู่ในหน้านี้", "The draft could not be saved or loaded. Your current entries remain on this page.")}</p>}
+          {!draftBusy&&draftStatus==="conflict"&&<p role="alert">{copy("ฉบับร่างถูกแก้ในอีกหน้าต่าง ข้อมูลที่กรอกยังอยู่ในหน้านี้และจะไม่บันทึกทับฉบับล่าสุด", "The draft changed in another window. Your entries remain here and will not overwrite the newer draft.")}</p>}
+          <fieldset className="villa-create-fields" disabled={draftLoading||busy||preparingMedia}>
+          <div className="villa-create-panel" ref={addVillaDetails} hidden={addVillaStep!==0}>
+           <p>{translateSystem("กรอกชื่อที่พักทั้งภาษาไทยและภาษาอังกฤษ เพื่อให้ลูกค้าค้นหาได้จากทั้งสองชื่อ ใช้ชื่อเดียวกับป้ายที่พักและช่องทางทางการ")}</p>
+           <div className="merchant-form-grid">
             {([
               ["name", "ชื่อที่พักภาษาไทย"],
               ["nameEn", "ชื่อที่พักภาษาอังกฤษ"],
@@ -517,15 +618,19 @@ export default function Backoffice({
                 <input
                   required={["name","nameEn","province","merchant","email"].includes(key)}
                   type={key === "email" ? "email" : "text"}
+                   maxLength={draftLength[key]??200}
                   placeholder={key === "name" ? translateSystem("เช่น บ้านริมทะเล พัทยา") : key === "nameEn" ? translateSystem("เช่น Seaside Pattaya Villa") : undefined}
                   value={form[key]}
                   onChange={(e) => setForm({ ...form, [key]: e.target.value })}
                 />
               </label>
             ))}
+           </div>
+           <label>{translateSystem("คำอธิบายที่พัก")}<textarea name="description" maxLength={5000} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
+           <label><span>{translateSystem("จำนวนผู้พักสูงสุด")}</span><input type="number" min="1" max="1000" step="1" value={form.guestCapacity} onChange={e=>setForm({...form,guestCapacity:e.target.value})}/></label>
           </div>
-          <label>{translateSystem("คำอธิบายที่พัก")}<textarea name="description" maxLength={5000} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
-          <label><span>{translateSystem("จำนวนผู้พักสูงสุด")}</span><input type="number" min="1" max="1000" step="1" value={form.guestCapacity} onChange={e=>setForm({...form,guestCapacity:e.target.value})}/></label><VillaPhotoInput url={form.photoUrl} photo={photo} onChange={setPhoto} onBusyChange={setPhotoUploading}/>{(form.photoUrl||photo)&&<button type="button" className="outline-button" onClick={()=>{setPhoto(null);setForm(current=>({...current,photoUrl:""}))}}>{translateSystem("นำรูปปกออกจากข้อมูลที่ส่งตรวจ")}</button>}<label>{translateSystem("วันที่ถ่ายภาพ (หากทราบ)")}<input type="date" value={form.photoTakenAt} onChange={e=>setForm({...form,photoTakenAt:e.target.value})}/></label>
+          <div className="villa-create-panel" hidden={addVillaStep!==1}>
+          <VillaPhotoInput url={form.photoUrl} photo={photo} onChange={setPhoto} onBusyChange={setPhotoUploading}/>{(form.photoUrl||photo)&&<button type="button" className="outline-button" onClick={()=>{setPhoto(null);setForm(current=>({...current,photoUrl:""}))}}>{translateSystem("นำรูปปกออกจากข้อมูลที่ส่งตรวจ")}</button>}<label>{translateSystem("วันที่ถ่ายภาพ (หากทราบ)")}<input type="date" value={form.photoTakenAt} onChange={e=>setForm({...form,photoTakenAt:e.target.value})}/></label>
           <PropertyMediaDraft ref={mediaDraft} disabled={busy||preparingMedia||photoUploading}/>
           <label className="merchant-upload">
             <strong>{translateSystem("แนบหลักฐานการเป็นเจ้าของ Villa *")}</strong>
@@ -540,14 +645,24 @@ export default function Backoffice({
               {uploading ? translateSystem("กำลังอ่านเอกสาร…") : upload?.name || translateSystem("ยังไม่ได้แนบเอกสาร")}
             </small>
           </label>
+          </div>
+          <div className="villa-create-panel" hidden={addVillaStep!==2}>
+          <VillaCountWarnings warnings={villaFactWarnings({province:form.province},{description:form.description,guestCapacity:form.guestCapacity||null})}/>
+          <dl className="villa-create-summary">
+            <div><dt>{copy("ชื่อที่พัก", "Property name")}</dt><dd>{form.name} · {form.nameEn}</dd></div>
+            <div><dt>{copy("จังหวัดและจำนวนผู้พัก", "Province and guest capacity")}</dt><dd>{translateSystem(form.province)}{form.guestCapacity?` · ${form.guestCapacity}`:""}</dd></div>
+            <div><dt>{copy("ผู้ประกอบการ", "Operator")}</dt><dd>{form.merchant} · {form.email}{form.phone?` · ${form.phone}`:""}</dd></div>
+            <div><dt>{copy("เอกสารยืนยันที่พัก", "Proof of ownership")}</dt><dd>{upload?.name||copy("ยังไม่ได้แนบเอกสาร", "No document attached")}</dd></div>
+            {(photo||form.photoUrl)&&<div><dt>{copy("รูปปก", "Cover photo")}</dt><dd>{photo?.name||copy("ใช้รูปปกที่เลือกไว้", "Selected cover photo")}</dd></div>}
+          </dl>
           <p>{phase1 ? (getLocale()==="en"?"Your property enters the review queue. The free 90-day trial starts after complete approval. No payment is charged.":"ข้อมูลจะเข้าคิวรอตรวจสอบ เริ่มสิทธิ์ฟรี 90 วันหลังอนุมัติครบ ไม่มีการเรียกเก็บเงิน") : store.paymentAccessMode==="DISABLED"?translateSystem("Admin จะตรวจเอกสารก่อนอนุมัติ · ช่วงนี้ยังไม่มีการเรียกเก็บเงิน"):translateSystem("Admin จะตรวจเอกสารก่อนอนุมัติ จากนั้นแจ้งให้ชำระแพ็กเกจทางอีเมล")}</p>
-          <button type="button" className="outline-button" disabled={draftLoading||draftBusy||busy} onClick={async()=>{setDraftBusy(true);try{const fields={name:form.name,nameEn:form.nameEn,description:form.description,province:form.province,merchant:form.merchant,email:form.email,phone:form.phone,guestCapacity:form.guestCapacity,bankName:form.bankName,accountName:form.accountName,accountNumber:form.accountNumber};const saved=await api<{draft:{revision:number}}>("/merchant/villa-draft",{fields,expectedRevision:draftRevision});setDraftRevision(saved.draft.revision);setSavedDraft(fields);setMessage(translateSystem("บันทึกฉบับร่างส่วนตัวแล้ว ยังไม่ส่งให้ Admin ตรวจสอบ · รูปภาพและเอกสารต้องเลือกใหม่ก่อนส่งจริง"))}catch(error){setMessage(error instanceof Error?error.message:translateSystem("บันทึกฉบับร่างไม่สำเร็จ"))}finally{setDraftBusy(false)}}}>{translateSystem("บันทึกฉบับร่าง")}</button>
-          <button
-            type="submit"
-            className="primary-button"
-            disabled={uploading || busy || photoUploading || preparingMedia || draftLoading || draftBusy || Boolean(!store.perVillaTrial&&store.freePeriod&&!["ACTIVE","PER_VILLA"].includes(store.freePeriod.state))}
-          >
-            {translateSystem("ส่งตรวจสอบ")}</button>
+          </div>
+          </fieldset>
+          <div className="villa-create-actions">
+            {addVillaStep>0&&<button type="button" className="outline-button" disabled={busy||preparingMedia} onClick={()=>changeAddStep(addVillaStep-1)}>{copy("กลับ", "Back")}</button>}
+            <button type="button" className="text-button" disabled={!draftAvailable||draftBusy||busy||preparingMedia||draftStatus==="conflict"||Boolean(createAttempt.current)} onClick={()=>void saveDraft(draftValues(form))}>{translateSystem("บันทึกฉบับร่าง")}</button>
+            {addVillaStep<2?<button key="advance" type="button" className="primary-button" disabled={draftLoading||busy||uploading||photoUploading} onClick={event=>{event.preventDefault();nextAddStep();}}>{copy("ถัดไป", "Continue")}</button>:<button key="submit" type="submit" className="primary-button" disabled={uploading||busy||photoUploading||preparingMedia||draftLoading||draftBusy||Boolean(!store.perVillaTrial&&store.freePeriod&&!["ACTIVE","PER_VILLA"].includes(store.freePeriod.state))}>{translateSystem("ส่งตรวจสอบ")}</button>}
+          </div>
         </form></PropertyWriteFieldset>
         {store.villas.length>0&&<section className="merchant-existing-villas" aria-labelledby="existing-villas-heading"><h2 id="existing-villas-heading">{translateSystem("ที่พักของฉัน")}</h2><div className="merchant-list">{store.villas.map(v=>renderVillaCard(v,true))}</div></section>}
         </>
@@ -757,42 +872,16 @@ export default function Backoffice({
 export function MerchantVerification({
   reference,
   go,
-  adminView = false,preview=false,
+  adminView = false,preview=false,onBackToSearch,
 }: {
   reference: string
   go: (page: Page, item?: string) => void
   adminView?: boolean
   preview?: boolean
+  onBackToSearch?:()=>void
 }) {
   const t=useCopy();
-  const [villa, setVilla] = useState<{
-    name: string
-    nameEn?: string
-    villaId?: string
-    propertyDetails?: Details|null
-    trialUnlimited?: boolean
-    basicVerificationNotice?: string | null
-    ownerVerificationRequired?: boolean
-    ownerVerification?: {status:string;reviewedAt:string;method:string} | null
-    photoUploadedAt?: string | null
-    photoTakenAt?: string | null
-    photoReviewedAt?: string | null
-    province: string
-    demoImage?:boolean
-    photoUrl: string
-    verificationLevel: string
-    premiumBanner: boolean
-    qrStatus: string
-    merchantName: string
-    expires: string
-    valid: boolean
-    locked: boolean
-    viewerRole?: string
-    phone?: string
-    bankName?: string
-    accountName?: string
-    accountNumber?: string
-  } | null>(null)
+  const [villa, setVilla] = useState<VerificationVilla | null>(null)
   const [publicRevision,setPublicRevision]=useState(0)
   useEffect(()=>adminView?undefined:onPublicVillaRefresh(()=>setPublicRevision(value=>value+1)),[adminView])
   const activityLogged = useRef("")
@@ -806,7 +895,7 @@ export function MerchantVerification({
     setLoading(!background)
     if (!background) setVilla(null)
     setError("")
-    void api<{ villaId?:string; propertyDetails?:Details|null; nameEn?: string; basicVerificationNotice?: string | null; ownerVerificationRequired?: boolean; ownerVerification?: {status:string;reviewedAt:string;method:string} | null; trialUnlimited?: boolean; photoUploadedAt?: string | null; photoTakenAt?: string | null; photoReviewedAt?: string | null; qr?:string; demoImage?:boolean; photoUrl: string; verificationLevel: string; premiumBanner: boolean; qrStatus: string; merchantName: string; name: string; province: string; expires: string; valid: boolean; locked: boolean; viewerRole?: string; phone?: string; bankName?: string; accountName?: string; accountNumber?: string }>(
+    void api<VerificationVilla & {qr?:string}>(
       `${adminView?"/admin/qr-verification":"/public/qr"}/${encodeURIComponent(reference)}`,
     )
       .then((value) => {
@@ -851,6 +940,8 @@ export function MerchantVerification({
       else setError(error instanceof Error?error.message:translateSystem("กลับหน้าบัญชีไม่สำเร็จ กรุณาลองใหม่"));
     }finally{setReturning(false);}
   };
+  if (!adminView) return <PublicPropertyProfile villa={villa} loading={loading} error={error} reference={reference} go={go} preview={preview}
+    onBack={onBackToSearch??(()=>go("directory"))} onRetry={()=>setPublicRevision(value=>value+1)}/>;
   return (
     <main className="page-bg">
       <div className="container"><HomeLogoLink className="logo-button" onNavigate={()=>go("home")}>VillaCheck</HomeLogoLink></div>

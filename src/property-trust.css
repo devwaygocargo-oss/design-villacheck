@@ -1,0 +1,51 @@
+.property-trust { color:#183a44; }
+.property-trust-head { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; }
+.property-trust .property-trust-head h2 { margin:0; font-size:clamp(19px,2vw,25px); line-height:1.4; }
+.property-trust-head > span { font-size:.81rem; font-weight:600; color:#405a62; }
+.property-trust ul { margin:12px 0 0; padding:0; list-style:none; }
+.property-trust li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:baseline; gap:0 8px; padding:7px 0; border-top:1px solid #dce5e6; }
+.property-trust-label { font-weight:600; }
+.property-trust-state { text-align:right; color:#475467; font-weight:600; }
+.property-trust li[data-state=VERIFIED] .property-trust-state { color:#07644e; }
+.property-trust li[data-state=PENDING] .property-trust-state, .property-trust li[data-state=REGISTERED] .property-trust-state { color:#82500b; }
+.property-trust li[data-state=INACTIVE] .property-trust-state { color:#973c2e; }
+.property-trust li time,.property-trust li small { grid-column:1 / -1; font-size:.76rem; color:#52626a; letter-spacing:0; }
+.property-trust-compact { margin:12px 0 6px; }
+.property-trust-compact .property-trust-head { font-size:.78rem; }
+.property-trust-compact .property-trust-head > span {font-size:.73rem;}
+.property-trust-compact ul {margin-top:5px;}
+.property-trust-compact li {padding:3px 0; font-size:.76rem; line-height:1.45;}
+.property-trust-compact li time {font-size:.7rem;}
+.vc-property-page .vc-property-profile {max-width:1180px; margin:0 auto; padding:28px 0 56px;}
+.vc-property-path {min-height:44px; display:inline-flex; align-items:center; text-decoration:underline; text-underline-offset:.2em; color:#1d5660;}
+.vc-property-heading {display:grid; gap:6px; margin:12px 0 24px;}
+.vc-property-profile .vc-property-heading h1 {font-size:clamp(28px,4.2vw,52px); line-height:1.23; margin:0; color:#103440; overflow-wrap:anywhere;}
+.vc-property-heading p {margin:0; color:#47565c;}
+.vc-property-heading a {color:#165963; text-underline-offset:.2em;}
+.vc-property-actions {display:flex;flex-wrap:wrap;align-items:center;gap:2px 18px;}
+.vc-property-actions a,.vc-property-actions button {display:inline-flex;align-items:center;min-height:40px;color:#165963;text-decoration:underline;text-underline-offset:.2em;}
+.vc-property-actions span {font-size:.84rem;}
+.villa-fact-warnings {padding:14px 18px;border:1px solid #e8c988;border-radius:10px;background:#fff8e8;color:#67450b;}
+.villa-fact-warnings h3 {margin:0 0 6px;font-size:1rem;}
+.villa-fact-warnings ul {margin:0;padding-inline-start:1.35em;}
+.vc-property-layout {display:grid; grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr); grid-template-areas:"property proof"; gap:clamp(20px,4vw,48px); align-items:start;}
+.vc-property-main {grid-area:property; min-width:0;}
+.vc-property-proof {grid-area:proof; position:sticky; top:96px; padding:22px; border:1px solid #c5d7d8; border-radius:14px; background:#fff; }
+.vc-property-proof > .primary-button {width:100%; margin:12px 0 8px;}
+.vc-property-proof > .text-button,.vc-property-main > .text-button {color:#24545c; min-height:40px; text-decoration:underline; text-underline-offset:.2em;}
+.vc-property-main h2 {font-size:1.25rem;}
+.vc-property-main .property-full-details {margin:20px 0;}
+.vc-property-dates {margin:16px 0; padding:14px 0; border-top:1px solid #dce5e6; border-bottom:1px solid #dce5e6;}
+.vc-property-dates summary {cursor:pointer; font-weight:600; min-height:32px;}
+.vc-property-dates p {margin:5px 0; overflow-wrap:anywhere;color:#44525a;}
+.vc-property-profile .verification-contact.locked dd {color:#425864;letter-spacing:0;}
+.vc-property-mobile-action {display:none;}
+@media(max-width:760px) {
+  .vc-property-page .vc-property-profile {padding:6px 0 28px;}
+  .vc-property-heading {margin:6px 0 16px;}
+  .vc-property-layout {display:flex; flex-direction:column; align-items:stretch; gap:18px;}
+  .vc-property-proof {position:static; padding:14px;}
+  .vc-property-proof > .primary-button {display:none;}
+  .vc-property-mobile-action {display:block;position:sticky;bottom:0;z-index:3;background:#fff;padding:8px max(14px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom));border-top:1px solid #dce5e6;}
+  .vc-property-mobile-action .primary-button {width:100%; min-height:46px;}
+}

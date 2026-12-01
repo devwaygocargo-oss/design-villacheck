@@ -86,7 +86,11 @@ export function prelaunchRequestAllowed(method,path) {
 // Explicit Phase1 route manifest: absence, unknown modes and Phase2 fail closed.
 export function productionReleaseMode(env){const mode=env.PRODUCTION_RELEASE_MODE||'PRELAUNCH';if(!['PRELAUNCH','PHASE1','MEMBER_PREVIEW','PRODUCTION','PHASE1_PUBLIC'].includes(mode))throw Error('Unsafe production release mode');return mode}
 export function productionRequestAllowed(method,path,mode='PRELAUNCH',policy={}){
+ if(method==='GET'&&/^\/api\/admin\/leads\/[a-f0-9-]{36}\/evidence$/.test(path))return productionRequestAllowed('GET','/api/admin/leads',mode,policy);
  if(method==='HEAD')method='GET';
+ if(path==='/api/public/precheck')return method==='POST' && ['PRODUCTION','PHASE1_PUBLIC'].includes(mode) && policy.adminOnly!==true;
+ if(path==='/api/admin/staff-invitations')return policy.phase2ProductionOperationalManagement===true && ['GET','POST'].includes(method);
+ if(path==='/api/account/staff-invitations/accept')return policy.phase2ProductionOperationalManagement===true && method==='POST';
  if(path.startsWith('/api/phase2/'))return policy.phase2ProductionCoreOnly===true&&phase2ProductionReadAllowed(method,path,policy);
  if(policy.phase2ProductionOperationalManagement===true&&['GET','POST','PATCH'].includes(method)&&/^\/api\/admin\/(?:receiving-bank|change-approvals|packages|package-entitlements|settings|access-roles|role|roles|permissions|cms|accounts|users|merchants|merchant-registrations|registration-documents|owner-verification|ownership-documents|bank-evidence|registry-bank-verification|reports|tickets|checks|leads|audit-log|reviews|advertisements|social-jobs|social-materials|privacy-requests|owner-notifications|documents|review-sample-document|villa-archive|villa-pages|merchant-changes|property-media|media-upload|qr|qr-verification|readiness|acceptance|subscriptions)(?:\/|$)/.test(path))return true; // Authentication, granular permission, CSRF and handler validation still required.
  if(mode==='PHASE1_PUBLIC')return publicPhase1RequestAllowed(method,path,policy);

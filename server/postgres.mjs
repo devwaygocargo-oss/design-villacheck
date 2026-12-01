@@ -80,6 +80,7 @@ export async function openPostgres(connectionString, options = {}) {
       await db.exec(
         readFileSync(new URL("./business-schema.sql", import.meta.url), "utf8"),
       )
+      await db.exec("ALTER TABLE leads ADD COLUMN IF NOT EXISTS subject TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS message TEXT NOT NULL DEFAULT ''")
       await db.exec("ALTER TABLE login_otps ADD COLUMN IF NOT EXISTS account_type TEXT NOT NULL DEFAULT 'user' CHECK(account_type IN ('user','merchant')); ALTER TABLE login_otps ADD COLUMN IF NOT EXISTS binding_user_id TEXT REFERENCES users(id); ALTER TABLE login_otps ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'login' CHECK(purpose IN ('login','register','link_identity'))")
       await db
         .prepare("UPDATE users SET created=? WHERE created=''")

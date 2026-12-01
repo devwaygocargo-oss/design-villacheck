@@ -22,6 +22,7 @@ async function registeredPublicAccount(db,target,config){
 }
 export function actorAllowed(user,config={}){if(!(config.unifiedAuthEnabled===true&&user?.token_hash&&(user.primaryRole||user.role)==='user'&&['user','merchant'].includes(user.role))&&!(config.unifiedAuthEnabled===true&&user?.basicPasswordAccount===true&&["user","merchant"].includes(user.role))&&!(config.otpLoginEnabled===true&&user?.publicOtpAccount===true&&['user','merchant'].includes(user.role))&&!stagingSetupAdminAllowed(user,config)&&!builtActor(user)&&!otpLoginStagingUser(user,config)&&!(config.oauthExistingAccountsOnly===true&&['user','merchant'].includes(user?.role)&&user.oauthPublicUser===true))deny(403,'Staging test actor required')}
 export function requestAllowed(method,path,config={}){
+ if(method==='GET'&&/^\/api\/admin\/leads\/[a-f0-9-]{36}\/evidence$/.test(path))return true;
  if(method==='GET'&&path==='/api/admin/audit-log')return true;
  if(['GET','POST'].includes(method)&&path==='/api/admin/access-roles')return true;
  if(['GET','POST'].includes(method)&&['/api/auth/admin-password/request','/api/auth/admin-password/complete','/api/admin/password-invitation'].includes(path))return true;
@@ -176,6 +177,8 @@ export async function authorizeRequest(db,user,req,path,url,readBody,config={}){
   return;
  }
  if(req.method==='GET'){
+  const contactFile=path.match(/^\/api\/admin\/leads\/([a-f0-9-]{36})\/evidence$/);
+  if(contactFile&&![scope.leadId,...Object.values(scope.leadIds||{})].includes(contactFile[1]))deny(404,'Evidence unavailable');
   const doc=path.match(/^\/api\/(?:admin\/)?documents\/([a-f0-9-]+)$/);
   if(doc){const row=await db.prepare('SELECT owner_id FROM documents WHERE id=?').get(doc[1]);if(!scope.merchants.some(a=>a.id===row?.owner_id))deny(404,'Document unavailable')}
   if(!path.includes('property-media')&&!path.includes('ownership-documents'))return;

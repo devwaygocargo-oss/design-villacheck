@@ -1,11 +1,19 @@
 import type {CmsArticle,CmsBlock} from "./cms";
 import {translateUi} from "./uiLanguage";
+import {articleTeasers, legacyArticleTeaser} from "../server/public-guide-copy.mjs";
+import {cmsDefaults} from "../server/cms-defaults.mjs";
 
 export function localizeArticle(article:CmsArticle,locale:string):CmsArticle {
-  if(locale!=="en")return article;
+  const original = (cmsDefaults.articles as CmsArticle[]).find(initial => initial.id === article.id);
+  const guide = original?.title === article.title ? articleTeasers[article.id as keyof typeof articleTeasers] : undefined;
+  const generic = article.description === legacyArticleTeaser || article.description === guide?.[0];
+  const body = locale === "en" ? article.en?.body || translateUi(article.body, "en") : article.body;
+  const description = generic ? guide?.[locale === "en" ? 1 : 0] || body.trim().split(/\r?\n/)[0].slice(0, 180) : article.description;
+  if(locale!=="en")return description === article.description ? article : {...article, description};
   const text=Object.fromEntries((["title","description","alt","detailAlt"] as const)
-    .filter(key=>article.en?.[key]?.trim()).map(key=>[key,article.en![key]]));
-  return {...article,...text,image:article.en?.image||"",detailImage:article.en?.detailImage||""};
+    .filter(key=>article.en?.[key]?.trim() && !(key==="description" && [legacyArticleTeaser, translateUi(legacyArticleTeaser,"en")].includes(article.en[key]!)))
+    .map(key=>[key,article.en![key]]));
+  return {...article,description,...text,image:article.en?.image||"",detailImage:article.en?.detailImage||""};
 }
 
 // Project legacy body/detail fields into the ordered editor without writing live data.

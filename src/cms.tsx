@@ -18,6 +18,9 @@ import { api } from "./api"
 import { cmsDefaults } from "../server/cms-defaults.mjs"
 import { configureSupport, openSupport } from "./support"
 import ContactLead from "./ContactLead"
+import PublicHelp from "./PublicHelp"
+import {pageCopy} from "../server/public-guide-copy.mjs"
+import {readableStatusBlocks} from "./statusGuideText"
 import type { Page } from "./prototype"
 
 export type CmsBlock = {
@@ -40,6 +43,7 @@ export type CmsPage = {
   blocks: CmsBlock[]
 }
 export type CmsArticle = {
+  author?:string; publishedOn?:string;
   detailImage?:string;alt?:string;detailAlt?:string;en?:Partial<Record<"title"|"description"|"body"|"alt"|"detailAlt"|"image"|"detailImage",string>> & {blocks?:CmsBlock[]};
   blocks?: CmsBlock[]
   id: string
@@ -72,6 +76,7 @@ export type CmsContent = {
   schemaVersion: number
   business: {emailOtpSubject:string;emailOtpBody:string;smsOtpBody:string;emailOtpTemplateId:string;facebookLoginEnabled:boolean;monthlyInitialMonths:number;monthlyRenewalMonths:number;paymentEmailSubject:string;paymentEmailIntro:string}
   site: {
+    legalName?:string; registrationNumber?:string; registeredAddress?:string; teamContact?:string;
     name: string
     description: string
     email: string
@@ -272,6 +277,12 @@ export function CmsPublicPage({
   const info = content.pages.find(
     (p) => p.slug === (page === "cms-page" ? item : page),
   )
+  const guide = page === "about" || page === "verification-standard" ? pageCopy[page] : undefined;
+  const guideText = (field: "body" | "description") => {
+    const value = info?.[field] || "", defaults = guide?.[field];
+    return defaults && (value === defaults[0] || value === defaults[1])
+      ? defaults[locale === "en" ? 2 : 1] : text(value);
+  };
   if (page === "home")
     return (
       <div className="cms-preview-home">
@@ -324,6 +335,7 @@ export function CmsPublicPage({
         <div className="page-hero container">
           <h1>{uiText((article&&localArticle(article).title) || uiText("ไม่พบบทความ"))}</h1>
           <p>{uiText(article&&localArticle(article).description)}</p>
+          {article&&(article.author||article.publishedOn)&&<p>{article.author&&<span>{locale==="en"?"By ":"โดย "}{article.author}</span>}{article.author&&article.publishedOn?" · ":""}{article.publishedOn&&<time dateTime={article.publishedOn}>{new Intl.DateTimeFormat(locale==="en"?"en-GB":"th-TH",{dateStyle:"long",timeZone:"UTC"}).format(new Date(article.publishedOn))}</time>}</p>}
         </div>
         <article className="container info-body news-detail-body">
           <CmsBlocks blocks={article?articleContentBlocks(article,locale):[]}/>
@@ -332,29 +344,29 @@ export function CmsPublicPage({
       </main>
     )
   return (
-    <main className={`page-bg public-info-page${page==="verification-standard"?" status-guide-page":""}`}>
+    <main className={`page-bg public-info-page${page==="verification-standard"?" status-guide-page":page==="contact"?" public-contact-page":""}`}>
       <div className="page-hero container">
         <span className="kicker">{text(info?.kicker || "")}</span>
         <h1>{text(info?.title || uiText("ไม่พบหน้าเว็บ"))}</h1>
-        <p>{text((page === "contact" ? content.site.hours : info?.description) || "")}</p>
+        <p>{page === "contact" ? text(content.site.hours) : guideText("description")}</p>
       </div>
       <div className="container info-body">
-        <p className="cms-prose">{text(info?.body || "")}</p>
-        <CmsBlocks blocks={info?.blocks || []} />
-        {page === "help" &&
-          content.faqs
-            .filter((f) => f.visible)
-            .map((f) => (
-              <details className="cms-faq" key={f.id}>
-                <summary>{text(f.question)}</summary>
-                <p className="cms-prose">{text(f.answer)}</p>
-              </details>
-            ))}
+        <p className="cms-prose">{page==="contact" && info?.body==="ฝากข้อมูลให้ทีมงานติดต่อกลับ หรือส่งอีเมลผ่านช่องทางด้านล่าง"
+          ? locale==="en"?"Ask about a property or tell the team what you need help with.":"สอบถามเกี่ยวกับที่พักหรือบอกทีมงานว่าคุณต้องการความช่วยเหลือเรื่องใด"
+          : guideText("body")}</p>
+        <CmsBlocks blocks={page === "verification-standard" ? readableStatusBlocks(info?.blocks || [], locale) : info?.blocks || []} />
+        {page === "help" && <PublicHelp faqs={content.faqs}/>}
+        {page==="about"&&[content.site.legalName,content.site.registrationNumber,content.site.registeredAddress,content.site.teamContact].some(Boolean)&&<section><h2>{locale==="en"?"Company information":"ข้อมูลบริษัท"}</h2><dl>{[
+          [locale==="en"?"Legal name":"ชื่อนิติบุคคล",content.site.legalName],
+          [locale==="en"?"Registration number":"เลขทะเบียนนิติบุคคล",content.site.registrationNumber],
+          [locale==="en"?"Registered address":"ที่อยู่จดทะเบียน",content.site.registeredAddress],
+          [locale==="en"?"Responsible team":"ทีมที่รับผิดชอบ",content.site.teamContact],
+        ].filter(([,value])=>value).map(([term,value])=><div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl></section>}
+        {page === "about" && <p><a href="#page=verification-standard">{locale === "th" ? "อ่านความหมายของสถานะ" : "Understand verification statuses"}</a>{" · "}
+          <a href="#page=contact">{locale === "th" ? "ติดต่อทีมงาน VillaCheck" : "Contact the VillaCheck team"}</a></p>}
         {page === "contact" && (
           <>
-            <p>
-              {content.site.email} {content.site.phone} · {text(content.site.hours)}
-            </p>
+            {(content.site.email || content.site.phone) && <p>{[content.site.email, content.site.phone].filter(Boolean).join(" · ")}</p>}
             {!preview && <ContactLead />}
               {!preview && <button className="outline-button" onClick={()=>openSupport("email")}>{text(uiText("ส่งอีเมล"))}</button>}
           </>

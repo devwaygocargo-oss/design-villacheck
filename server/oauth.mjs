@@ -1,4 +1,6 @@
 import {recordPublicOAuthUser} from "./public-oauth-user.mjs";
+import {publicLoginHash} from "./public-login-return.mjs";
+import {hasMerchantCapability} from "./merchant-capabilities.mjs";
 import {cleanupCustomerOAuthTransient,prepareCustomerOAuthFlow,saveCustomerOAuthFlow,consumeCustomerOAuthFlow,assertCustomerOAuthBinding,recordCustomerOAuthProof} from "./customer-oauth-security.mjs";
 import {enrollVerifiedNewMerchant} from './merchant-free-period.mjs'
 import { randomBytes, createHash, createHmac } from "node:crypto"
@@ -8,6 +10,8 @@ export function safeReturn(value) {
   if (typeof value !== "string" || !value.startsWith("#") || value.length > 500)
     return "#page=user-dashboard"
   const params = new URLSearchParams(value.slice(1))
+  if (params.get("page") === "user-precheck")
+    return publicLoginHash("precheck:" + (params.get("item") || ""))
   if(['owner-dashboard','owner-information','owner-profile','owner-package','user-profile'].includes(params.get('page')))return `#page=${params.get('page')}`
   if (
     params.get("page") !== "verify" ||
@@ -55,10 +59,14 @@ export function createOAuth(db, config, issueSession, fetchProvider = fetch) {
       res.writeHead(302, { Location: location })
       res.end()
     }
-    const failure = (error) =>
-      redirect(
-        `${config.appUrl}/#page=${returnTo==='#page=user-profile'?'user-profile':returnTo==='#page=owner-profile'?'owner-profile':isMerchant()?'owner-auth':'login'}&oauth_error=${encodeURIComponent(error)}`,
-      )
+    const failure = (error) => {
+      const page = returnTo==='#page=user-profile'?'user-profile':returnTo==='#page=owner-profile'?'owner-profile':isMerchant()?'owner-auth':'login'
+      const retry = new URLSearchParams({page, oauth_error: error})
+      const target = new URLSearchParams(returnTo.slice(1)), activity = target.get('page')
+      if (page === 'login' && (activity === 'verify' || activity === 'user-precheck'))
+        retry.set('item', (activity === 'user-precheck' ? 'precheck:' : '') + (target.get('item') || ''))
+      redirect(`${config.appUrl}/#${retry}`)
+    }
     if (!enabled) {
       if(['link','reauth'].includes(action))throw Object.assign(Error('ช่องทางนี้ยังไม่พร้อมใช้งาน'),{status:503})
       failure("not_configured")
@@ -284,7 +292,11 @@ export function createOAuth(db, config, issueSession, fetchProvider = fetch) {
       const sessionCookie = boundSessionCookie||(await issueSession(req, user,{expectedOAuthIdentity:{provider,subject}})).cookie
       res.setHeader("Set-Cookie", [stateCookie("", 0), sessionCookie])
       const onboarding=user.role==='merchant'&&(!user.business_name||!user.business_name_en||!user.phone||!user.address||user.email.endsWith('@phone.villacheck.invalid'))
-      const target=config.unifiedAuthEnabled&&!bindingId?'#page=user-dashboard':user.role==='admin'?'#page=admin-dashboard':user.role==='merchant'?(bindingId?'#page=owner-profile':onboarding?'#page=owner-information':isMerchant()?returnTo:'#page=owner-dashboard'):returnTo
+      const activity = new URLSearchParams(returnTo.slice(1)).get('page')
+      let userReturn = activity === 'verify' || activity === 'user-precheck' ? returnTo : '#page=user-dashboard'
+      if (config.unifiedAuthEnabled && !bindingId && userReturn === '#page=user-dashboard' && await hasMerchantCapability(db,user))
+        userReturn = '#page=login&item=choose-workspace'
+      const target=config.unifiedAuthEnabled&&!bindingId?userReturn:user.role==='admin'?'#page=admin-dashboard':user.role==='merchant'?(bindingId?'#page=owner-profile':onboarding?'#page=owner-information':isMerchant()?returnTo:'#page=owner-dashboard'):returnTo
       redirect(`${config.appUrl}/${target}`)
     } catch (error) {
       failure(

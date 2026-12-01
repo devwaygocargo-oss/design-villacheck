@@ -11,14 +11,32 @@ export function villaVerificationUrl(siteUrl: string, reference: string): string
 
 export function qrReference(value: string): string | null {
   const raw = value.trim()
-  const valid = (code: string | null) =>
-    code && /^VC-[a-z0-9-]{4,100}$/i.test(code) ? code : null
-  if (valid(raw)) return raw
+  if (validQrReference(raw)) return raw
   try {
     const url = new URL(raw)
     if (!["https:", "http:"].includes(url.protocol)) return null
-    return valid(new URLSearchParams(url.hash.slice(1)).get("item"))
+    const villaPath = url.pathname.match(/^\/villa\/([^/]+)\/?$/)
+    if (villaPath) return villaReferenceFromSlug(decodeURIComponent(villaPath[1]))
+    return validQrReference(new URLSearchParams(url.hash.slice(1)).get("item"))
   } catch {
     return null
   }
+}
+
+function validQrReference(value: string | null): string | null {
+  return value && /^VC-[a-z0-9-]{4,100}$/i.test(value) ? value : null
+}
+
+export function villaReferenceFromSlug(slug: string): string | null {
+  if (slug.length > 220) return null
+  return validQrReference(slug.slice(slug.lastIndexOf("~") + 1))
+}
+
+export function publicVillaHref(reference: string, name = "", from?: string): string {
+  const qr = validQrReference(reference)
+  if (!qr) return "/search"
+  const label = name.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+  const readable = Array.from(label).slice(0, 56).join("").replace(/^-+|-+$/g, "")
+  const path = "/villa/" + encodeURIComponent(readable ? `${readable}~${qr}` : qr)
+  return from ? `${path}?${new URLSearchParams({from})}` : path
 }

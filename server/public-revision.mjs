@@ -66,7 +66,7 @@ async function loadPublicationRows(db,villas,phase2){
  return {settings:new Map(settings.map(row=>[row.key,row])),subscriptions:new Map(subscriptions.map(row=>[row.owner_id,row]))};
 }
 
-export async function* readPublicDirectoryBatches(db,options,{initialSize=100,province='',includeTrust=true}={}){
+export async function* readPublicDirectoryBatches(db,options,{initialSize=100,province='',includeTrust=true,publicEvidence=true}={}){
  const config=options?.phase2Config;
  let cursor,grantsByOwner,planCache;
  let batchSize=initialSize;
@@ -78,7 +78,7 @@ export async function* readPublicDirectoryBatches(db,options,{initialSize=100,pr
   });
   if(!current.length)return;
   const [trustContext,blocked]=await Promise.all([
-   includeTrust ? loadTrustContext(db,current,{directory:true,planCache}) : loadPublicationRows(db,current,config?.phase2Enabled),
+   includeTrust ? loadTrustContext(db,current,{directory:true,publicEvidence,planCache}) : loadPublicationRows(db,current,config?.phase2Enabled),
    selectByIds(db,"SELECT DISTINCT villa_id FROM invoices WHERE status='paid' AND payment_status='FAILED' AND villa_id",current.map(v=>v.id)),
   ]);
   planCache=trustContext.plans;

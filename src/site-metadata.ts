@@ -1,3 +1,5 @@
+export const publicSiteOrigin = "https://www.villacheckth.com";
+
 export const homepageMetadata = {
   title: "VillaCheck | เช็กข้อมูลพูลวิลล่าก่อนโอนมัดจำ",
   description:

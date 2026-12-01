@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import { sharingMetadata } from "../src/site-metadata";
+import { publicSiteOrigin, sharingMetadata } from "../src/site-metadata";
 import "../src/index.css";
 import "./phase2/phase2.css";
 import "../src/refinements.css";
@@ -15,7 +15,7 @@ const lineSeed = localFont({
  adjustFontFallback: "Arial", fallback: ["Tahoma", "Arial", "sans-serif"],
 });
 export const metadata: Metadata = {
- metadataBase:new URL("https://www.villacheckth.com"),
+ metadataBase:new URL(publicSiteOrigin),
  manifest:"/manifest.json",
  title: "VillaCheck", description: "ตรวจสอบ Villa ก่อนโอนเงิน",
  ...sharingMetadata("VillaCheck", "ตรวจสอบข้อมูลที่พักและสถานะการอนุมัติก่อนโอนเงิน"),

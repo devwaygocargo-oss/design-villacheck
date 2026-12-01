@@ -71,9 +71,19 @@ model leads {
   source  String
   status  String  @default("NEW")
   notes   String  @default("")
+  subject String  @default("")
+  message String  @default("")
   created String
   updated String
   users   users?  @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  contact_inquiry_attachment contact_inquiry_attachments?
+}
+
+model contact_inquiry_attachments {
+  lead_id String @id
+  mime    String
+  bytes   Bytes
+  lead    leads  @relation(fields: [lead_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model mails {

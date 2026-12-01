@@ -1,3 +1,4 @@
+import {publicLoginReturn} from "../server/public-login-return.mjs";
 import PhoneVerification from "./PhoneVerification";
 import {normalizeProfileOtpPhone} from "../server/phone-number.mjs";
 import {usePublicLanguage} from "./publicLanguage";
@@ -18,7 +19,9 @@ export { SocialLogin };
 
 export function UserRegistration({ go, reference }: { go: (page: Page, item?: string) => void; reference: string }) {
   const {locale}=usePublicLanguage(),en=locale==="en";
-  return <main className="auth-page"><div className="auth-card"><HomeLogoLink className="flow-brand" onNavigate={()=>go("home")}>Villa<span>Check</span></HomeLogoLink><button className="text-button" onClick={() => go("login", reference)}>{en?"← Sign in":"← เข้าสู่ระบบ"}</button><span className="kicker">VILLACHECK / USER ACCOUNT</span><h1>{en?"Create user account":"สร้างบัญชีผู้ใช้"}</h1><p>{en?"Enter your name, email and password to get started.":"กรอกชื่อ อีเมล และรหัสผ่าน เพื่อเริ่มใช้งาน"}</p><PasswordSignup onAuthenticated={()=>go("user-dashboard")}/><section className="registration-other-methods"><h2>{en?"Or register / sign in with OTP":"หรือสมัคร / เข้าสู่ระบบด้วย OTP"}</h2><OtpLogin accountType="user" onAuthenticated={()=>go("user-dashboard")}/><SocialLogin accountType="user"/></section></div></main>;
+  const destination = publicLoginReturn(reference);
+  const afterRegistration = () => go(destination.page, destination.item);
+  return <main className="auth-page"><div className="auth-card"><HomeLogoLink className="flow-brand" onNavigate={()=>go("home")}>Villa<span>Check</span></HomeLogoLink><button className="text-button" onClick={() => go("login", reference)}>{en?"← Sign in":"← เข้าสู่ระบบ"}</button><span className="kicker">VILLACHECK / USER ACCOUNT</span><h1>{en?"Create user account":"สร้างบัญชีผู้ใช้"}</h1><p>{en?"Enter your name, email and password to get started.":"กรอกชื่อ อีเมล และรหัสผ่าน เพื่อเริ่มใช้งาน"}</p><PasswordSignup onAuthenticated={afterRegistration}/><section className="registration-other-methods"><h2>{en?"Or continue with a one-time code":"หรือใช้รหัสผ่านครั้งเดียว"}</h2><OtpLogin accountType="user" onAuthenticated={afterRegistration}/><SocialLogin accountType="user" reference={reference}/></section></div></main>;
 }
 
 type Member = { id: string; name: string; email: string; created: string; lastLogin: string | null; providers: string[] };

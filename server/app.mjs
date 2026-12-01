@@ -1,4 +1,5 @@
 import {phase2PublicAdvertisements} from './phase2-public-advertisements.mjs';
+import {contactEvidenceMaxBytes,contactFieldLimits} from './contact-fields.mjs';
 import {assertPhase2VillaEditing,phase2VillaAccess} from './phase2-access.mjs';
 import {businessPermissions,permissionForRequest,requireBusinessPermission,withPermissionContext,requestCorrelation} from './business-permissions.mjs';
 import {decisionAudit} from './decision-audit.mjs';
@@ -20,6 +21,9 @@ import {publicFrontendCms} from './public-frontend-cms.mjs';
 import {requestAdminSetup,completeAdminSetup,revokeAdminSetup} from './admin-password-setup.mjs';
 import {merchantEnrollmentDraft} from './merchant-capabilities.mjs';
 import {knownApiPath} from './api-route-manifest.mjs';
+import {acceptStaffInvitation,staffInvitations} from './staff-invitations.mjs';
+import {forDocumentStaff,isReviewDocument,staffCmsView} from './staff-finance-view.mjs';
+import {staffMfaRequired,verifyStaffFactor} from './staff-mfa.mjs';
 import {timed,timedSync} from "./vc04-timing.mjs";
 import {reviewedCover} from './cover-review.mjs';
 import {merchantChangeApi} from './merchant-change-approval.mjs';
@@ -28,7 +32,7 @@ import {accountCapabilities,actorForRequest,merchantProfile,registerMerchantCapa
 import {beginUnifiedCredentials,finishUnifiedCredentials} from './unified-credentials.mjs';
 import {findRoleOtpContact,roleOtpContactVerified,assertProfileOtpPhoneAvailable} from './role-otp-contacts.mjs';
 import {selfRegisteredStagingMerchant,stagingAdminVillas} from './staging-property-workflow.mjs';
-import {registryPrecheckApi,registryPrecheckRoute,registryAccount,registryContactPhone} from "./registry-precheck.mjs";
+import {guestRegistryComparison,publicTrustSummary,registryPrecheckApi,registryPrecheckRoute,registryAccount,registryContactPhone} from "./registry-precheck.mjs";
 import {propertyUpload} from './property-upload.mjs';
 import {sendPropertyFile} from './send-property-file.mjs';
 import {sendReviewMedia} from "./review-media.mjs";
@@ -61,6 +65,8 @@ import {productionRequestAllowed,phase1PackageDisplay} from "./production-runtim
 import {isDemoVilla} from "./demo-villa-visibility.mjs"
 import {resolvePublicQr,publicRevision,rememberQr,readPublicDirectoryBatches} from "./public-revision.mjs"
 import {readCoverCandidates} from "./public-villa-candidates.ts"
+import {publicVillaFacts,villaFactWarnings} from "./public-villa-facts.ts"
+import {normalizeProvince} from "./thai-provinces.mjs"
 import {savePackagePromotion} from "./package-promotions.mjs"
 import {paymentAccess,requireManualPayment,requireNewPayment} from "./payment-access.mjs"
 import {beginPasswordRegistration,finishPasswordRegistration} from "./password-registration.mjs"
@@ -70,7 +76,7 @@ import {packageEntitlementsApi} from "./package-entitlements.mjs"
 import {approvalHistory,preserveApprovedVilla,rotateApprovedRevision} from "./approval-history.mjs"
 import {basicPromotionApi,grantBasicPromotion} from "./basic-promotion.mjs"
 import {assertNoUnsettledPackageChange} from "./proration.mjs"
-import {villaPage,villaPagesApi,saveVillaDescription} from "./villa-pages.mjs";
+import {villaPagesApi,saveVillaDescription,storedVillaDetails,publicVillaDetails} from "./villa-pages.mjs";
 import {presentationMedia} from "./cms-presentation.mjs"
 import {accountManagement} from "./account-management.mjs"
 import { ownerVerificationApi, publicOwnerVerification } from "./owner-verification.mjs"
@@ -206,10 +212,14 @@ function document(value, options = {}) {
       /^data:(application\/pdf|image\/jpeg|image\/png);base64,([A-Za-z0-9+/]+={0,2})$/,
     )
   if (!match) fail(400, "รับเฉพาะ PDF, JPG, PNG")
+  if (options.maxBytes === contactEvidenceMaxBytes && match[2].length > 4 * Math.ceil(contactEvidenceMaxBytes / 3))
+    fail(413, "ไฟล์แนบต้องมีขนาดไม่เกิน 1 MiB")
   const bytes = Buffer.from(match[2], "base64")
-  const maxBytes = [4 * 1024 * 1024, 5 * 1024 * 1024].includes(options.maxBytes) ? options.maxBytes : 2 * 1024 * 1024
-  if (bytes.length === 0 || bytes.length > maxBytes)
+  const maxBytes = [contactEvidenceMaxBytes, 4 * 1024 * 1024, 5 * 1024 * 1024].includes(options.maxBytes) ? options.maxBytes : 2 * 1024 * 1024
+  if (bytes.length === 0 || bytes.length > maxBytes) {
+    if (maxBytes === contactEvidenceMaxBytes) fail(bytes.length ? 413 : 400, "ไฟล์แนบต้องมีข้อมูลและขนาดไม่เกิน 1 MiB")
     fail(400, maxBytes === 5 * 1024 * 1024 ? "ไฟล์ต้องมีข้อมูลและขนาดไม่เกิน 5 MB" : maxBytes === 4 * 1024 * 1024 ? "ไฟล์ต้องมีข้อมูลและขนาดไม่เกิน 4 MB" : "ไฟล์ต้องมีขนาดไม่เกิน 2 MB")
+  }
   const mime = match[1]
   const valid =
     mime === "application/pdf"
@@ -252,26 +262,29 @@ export function createApp(db, config, transport) {
   const omiseGateway = config.omiseTestEnabled ? (config.omiseGateway || new OmiseTestGateway({secretKey:config.omiseTestSecretKey})) : null
   const omise = createOmisePayments(db,omiseGateway,{appUrl:config.appUrl,methods:config.omiseTestMethods})
   const attempts = new Map()
+  const documentStaffRequests=new WeakSet();
   async function rateLimit(req, bucket = "auth") {
     // Vercel overwrites this header. Other hosts use only the direct socket IP.
     const address = config.trustVercelProxy === true
       ? req.headers["x-vercel-forwarded-for"] || req.socket.remoteAddress
       : req.socket.remoteAddress
     const key = hash(/^(checks|omise):/.test(bucket) ? bucket : String(address) + ":" + bucket)
-    const limit = ["events", "public", "webhooks"].includes(bucket) ? 300 : 30
+    const guestCheck=bucket==='guest-precheck';
+    const windowMs=guestCheck ? 86400000 : 15*60000;
+    const limit = guestCheck ? 10 : ["events", "public", "webhooks"].includes(bucket) ? 300 : 30
     const now = Date.now()
-    if (config.serverless) {
+    if (config.serverless || guestCheck) {
       const quotaWork = async () => {
         // No shared cleanup
         return db
           .prepare(
             "INSERT INTO rate_limits(key,count,expires) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN rate_limits.expires<=? THEN 1 ELSE rate_limits.count+1 END,expires=CASE WHEN rate_limits.expires<=? THEN excluded.expires ELSE rate_limits.expires END RETURNING count,expires",
           )
-          .get(key, now + 15 * 60000, now, now)
+          .get(key, now + windowMs, now, now)
       };
             const directPublicQuota = bucket === "public" && req.method === "GET" && new URL(req.url,"http://localhost").pathname === "/api/public/villas";
       const entry = await timed("rateLimit",()=>directPublicQuota?quotaWork():db.transaction(quotaWork));
-      if (entry.count > limit) throw Object.assign(new ApiError(429,"คำขอถี่เกินไป กรุณารอ 15 นาที"),{retryAfter:Math.max(1,Math.ceil((Number(entry.expires)-now)/1000))})
+      if (entry.count > limit) throw Object.assign(new ApiError(429,guestCheck?"ใช้สิทธิ์ตรวจรายวันครบแล้ว":"คำขอถี่เกินไป กรุณารอ 15 นาที"),{retryAfter:Math.max(1,Math.ceil((Number(entry.expires)-now)/1000))})
       return
     }
     if (attempts.size > 10000)
@@ -280,11 +293,11 @@ export function createApp(db, config, transport) {
     const entry = attempts.get(key) || { count: 0, until: now + 15 * 60000 }
     if (entry.until <= now) {
       entry.count = 0
-      entry.until = now + 15 * 60000
+      entry.until = now + windowMs
     }
     entry.count++
     attempts.set(key, entry)
-    if (entry.count > limit) throw Object.assign(new ApiError(429,"คำขอถี่เกินไป กรุณารอ 15 นาที"),{retryAfter:Math.max(1,Math.ceil((entry.until-now)/1000))})
+    if (entry.count > limit) throw Object.assign(new ApiError(429,guestCheck?"ใช้สิทธิ์ตรวจรายวันครบแล้ว":"คำขอถี่เกินไป กรุณารอ 15 นาที"),{retryAfter:Math.max(1,Math.ceil((entry.until-now)/1000))})
   }
   const cookie = (token, age = 28800, admin = false) =>
     `${admin ? "vc_admin_session" : "vc_session"}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${age}${
@@ -298,6 +311,7 @@ export function createApp(db, config, transport) {
     if(options.expectedPasswordHash&&current.password_hash!==options.expectedPasswordHash)fail(401,"ข้อมูลเข้าสู่ระบบเปลี่ยนแล้ว กรุณาเข้าสู่ระบบใหม่")
     if(options.expectedOAuthIdentity){const identity=await db.prepare("SELECT user_id FROM oauth_identities WHERE provider=? AND subject=?").get(options.expectedOAuthIdentity.provider,options.expectedOAuthIdentity.subject);if(identity?.user_id!==user.id)fail(401,"ช่องทางเข้าสู่ระบบเปลี่ยนแล้ว กรุณาเข้าสู่ระบบใหม่")}
     const admin=new URL(req.url,"http://localhost").pathname === "/api/auth/admin-login";
+    if(admin && staffMfaRequired(config) && options.staffFactorVerified!==true)fail(401,'กรุณายืนยันรหัสพนักงาน');
     if(admin&&!await hasAdminAccess(db,current))fail(403,"Admin access denied");
     if(!admin&&current.role==="admin")fail(403,"Use Admin login","ADMIN_LOGIN_REQUIRED");
     if(admin && new URL(req.url,"http://localhost").pathname !== "/api/auth/admin-login")fail(403,"บัญชี Admin ต้องเข้าสู่ระบบที่ /admin/login เท่านั้น");
@@ -313,6 +327,7 @@ export function createApp(db, config, transport) {
       .prepare("INSERT INTO sessions VALUES (?,?,?,?)")
       .run(hash(token), user.id, csrf, Date.now() + 28800000)
     if(admin&&current.role!=="admin")await bindAdminSession(db,current,hash(token),Date.now()+28800000);
+    if(admin && options.staffFactorVerified)await db.prepare('INSERT INTO system_settings(key,value) VALUES (?,?)').run('staff_mfa_session:'+hash(token),current.id);
     await db
       .prepare("UPDATE users SET last_login=? WHERE id=?")
       .run(new Date().toISOString(), user.id)
@@ -333,8 +348,17 @@ export function createApp(db, config, transport) {
     if(!token)fail(401,"กรุณาเข้าสู่ระบบ");
     const row=await db.prepare("SELECT s.*,u.id,u.email,u.name,u.role,a.value AS account_access,m.value AS merchant_capability,EXISTS(SELECT 1 FROM villas owned WHERE owned.owner_id=u.id) AS merchant_existing_owner FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN system_settings a ON a.key='account_status:'||u.id LEFT JOIN system_settings m ON m.key='merchant_profile:'||u.id WHERE token_hash=? AND expires>?").get(hash(token),Date.now());
     if(!row || (row.role === "admin" && name !== "vc_admin_session") || (name === "vc_admin_session" && row.role !== "admin"&&!await validAdminBinding(db,row,hash(token))))fail(401,"Session หมดอายุ กรุณาเข้าสู่ระบบใหม่");
+    if(name==="vc_admin_session"&&staffMfaRequired(config)){
+      const proof=await db.prepare('SELECT value FROM system_settings WHERE key=?').get('staff_mfa_session:'+hash(token));
+      if(proof?.value!==row.id)fail(401,'กรุณาเข้าสู่ระบบพนักงานและยืนยันรหัสอีกครั้ง');
+    }
     if(name==="vc_admin_session"&&row.role!=="admin"){row.primaryRole=row.role;row.role="admin";row.adminSession=true;}
     const business=await businessPermissions(db,row,config);
+    if(staffMfaRequired(config)&&name!=="vc_admin_session" &&
+      (path.startsWith('/api/admin/')||path.startsWith('/api/auth/admin-')||path==='/api/phase2/owner-session'||
+       (business.owner&&(path.startsWith('/api/phase2/')||(!adminAsset&&adminContext))))){
+      fail(403,'กรุณาเข้าสู่ระบบพนักงานและยืนยันรหัสก่อนใช้สิทธิ์นี้');
+    }
     row.businessPermissions=business.permissions;row.businessOwner=business.owner;
     if(business.owner&&adminContext&&row.role!=='admin'){row.primaryRole=row.role;row.role='admin';row.adminSession=true;}
     Object.assign(row,withPermissionContext(row,config,null,business.owner,requestCorrelation(req)));
@@ -356,6 +380,7 @@ export function createApp(db, config, transport) {
     const principal=await session(req)
     let user = config.unifiedAuthEnabled||principal.role==='user'&&principal.capabilities.merchant?actorForRequest(principal,req,role):principal
     if (role && user.role !== role) fail(403, "ไม่มีสิทธิ์ดำเนินการ")
+    if(user.role==='admin'&&!user.businessPermissions?.includes('payments.review'))documentStaffRequests.add(req);
     if (!["GET", "HEAD"].includes(req.method)) {
       checkOrigin(req)
       if (req.headers["x-csrf-token"] !== user.csrf)
@@ -484,6 +509,8 @@ export function createApp(db, config, transport) {
     }
   }
   async function state(user) {
+    const documentStaff=user.role==='admin'&&!user.businessPermissions?.includes('payments.review');
+    const hidePaymentSetup=documentStaff||paymentAccess(config)==="DISABLED";
     const freePeriodRead=merchantFreePeriod(db,user.id)
     const [villas,mails,isDemo,subscription,paymentVerificationMode,freePeriod] = await Promise.all([
       user.role === "admin"
@@ -503,9 +530,9 @@ export function createApp(db, config, transport) {
     ])
     const [context,invoiceRows,bank,cms,qrScanCounts]=await Promise.all([
       loadTrustContext(db,villas,{reviews:true}),
-      selectByIds(db,"SELECT * FROM invoices WHERE villa_id",villas.map(v=>v.id)," ORDER BY created DESC"),
-      isDemo||paymentAccess(config)==="DISABLED"?null:receivingBank(db),
-      isDemo||paymentAccess(config)==="DISABLED"?null:publishedCms(db),
+      documentStaff?[]:selectByIds(db,"SELECT * FROM invoices WHERE villa_id",villas.map(v=>v.id)," ORDER BY created DESC"),
+      isDemo||hidePaymentSetup?null:receivingBank(db),
+      isDemo||hidePaymentSetup?null:publishedCms(db),
       user.role==='merchant'?merchantQrScanCounts(db,user.id):null,
     ]);
     if(user.role==='merchant')context.qrScanCounts=qrScanCounts;
@@ -515,7 +542,7 @@ export function createApp(db, config, transport) {
     context.villas=new Map(villas.map(v=>[v.id,v]));
     context.invoices=new Map();
     for(const invoice of invoiceRows){const rows=context.invoices.get(invoice.villa_id)||[];rows.push(invoice);context.invoices.set(invoice.villa_id,rows);}
-    const instructions=paymentAccess(config)==="DISABLED"?"ปิดรับชำระชั่วคราว":isDemo ? "DEMO: test payment only. Do not transfer real money. Generate a dummy slip for Admin manual review." : bank?bankInstructions(bank):cms.content.site.paymentInstructions||config.paymentInstructions;
+    const instructions=hidePaymentSetup?"ปิดรับชำระชั่วคราว":isDemo ? "DEMO: test payment only. Do not transfer real money. Generate a dummy slip for Admin manual review." : bank?bankInstructions(bank):cms.content.site.paymentInstructions||config.paymentInstructions;
     return {
       merchantActions:user.role==='merchant'?await merchantActionItems(db,user):undefined,
       villas: await Promise.all(villas.map(v=>villaDto(v,context))),
@@ -543,7 +570,7 @@ export function createApp(db, config, transport) {
       releaseMode:config.productionReleaseMode||(config.interactiveDemo?"STAGING_INTERACTIVE":"STAGING"),
       packageModel: "PER_VILLA",
       demoMode:isDemo,
-      paymentBankQrImage: ["DISABLED","OMISE_TEST"].includes(paymentAccess(config))||isDemo ? "" : (bank?.qrImage || cms.content.site.paymentQrImage || ""),
+      paymentBankQrImage: hidePaymentSetup||["DISABLED","OMISE_TEST"].includes(paymentAccess(config))||isDemo ? "" : (bank?.qrImage || cms.content.site.paymentQrImage || ""),
       paymentInstructions:
         ["DISABLED","OMISE_TEST"].includes(paymentAccess(config))?"ปิดรับชำระชั่วคราว":instructions ||
         "ยังไม่ได้ตั้งค่าบัญชีรับชำระ กรุณาติดต่อทีมงานก่อนโอนเงิน",
@@ -562,7 +589,9 @@ export function createApp(db, config, transport) {
       res.writeHead(status, {
         "Content-Type": "application/json; charset=utf-8",
       })
-      res.end(timedSync("serialize",()=>JSON.stringify(value)))
+      const staff=documentStaffRequests.has(req);
+      const cmsRoute=new URL(req.url,'http://localhost').pathname.startsWith('/api/admin/cms');
+      res.end(timedSync("serialize",()=>JSON.stringify(staff?(cmsRoute?staffCmsView(value):forDocumentStaff(value)):value)))
     }
     try {
       res.setHeader("X-Request-ID",requestCorrelation(req));
@@ -642,6 +671,12 @@ export function createApp(db, config, transport) {
           const viewer = await session(req).catch(error => { if (error.status === 401) return null; throw error })
           const merchantQr = ["LEGACY_MANUAL","DEMO"].includes(paymentAccess(config)) && viewer?.role === "merchant" && (release.content.site.paymentQrImage === path || await db.prepare("SELECT i.id FROM invoices i JOIN villas v ON v.id=i.villa_id JOIN system_settings s ON s.key='invoice_bank_qr:' || i.id WHERE v.owner_id=? AND s.value=?").get(viewer.id,JSON.stringify(path)))
           if (viewer?.role !== "admin" && !merchantQr) fail(404, "ไม่พบรูปภาพ")
+          if (viewer?.role === "admin" && !viewer.businessPermissions?.includes("payments.review")) {
+            const draft = await db.prepare("SELECT value FROM system_settings WHERE key='cms_draft'").get()
+            const isBankQr = rawRelease.content.site.paymentQrImage === path || (draft && JSON.parse(draft.value)?.content?.site?.paymentQrImage === path) ||
+              await db.prepare("SELECT key FROM system_settings WHERE key LIKE 'invoice_bank_qr:%' AND value=? LIMIT 1").get(JSON.stringify(path))
+            if (isBankQr) fail(404, "ไม่พบรูปภาพ")
+          }
         }
         const image = await db.prepare("SELECT mime,bytes FROM documents WHERE id=? AND name LIKE 'cms-image:%'").get(cmsMedia[1])
         if (!image) fail(404, "ไม่พบรูปภาพ")
@@ -685,6 +720,12 @@ export function createApp(db, config, transport) {
         let viewer;try{viewer=await session(req)}catch(error){if(error.status!==401)throw error}
         return json({reference:report.reference,status:report.status,publicNote:report.public_note,linkedToUser:Boolean(viewer && viewer.id===report.user_id)})
       }
+      if (path==='/api/public/precheck' && req.method==='POST') {
+        if(config.internalAdminSetup || config.publicPublicationDisabled)fail(404,'ยังไม่เปิดตรวจข้อมูล');
+        checkOrigin(req);
+        await rateLimit(req,'guest-precheck');
+        return json(await guestRegistryComparison(db,await body(req),membershipTrustOptions));
+      }
       if (req.method === "POST" && ["/api/public/reports","/api/public/events"].includes(path)) {
         checkOrigin(req); await rateLimit(req,path==="/api/public/events"?"events":"auth")
         const data=await body(req)
@@ -710,9 +751,32 @@ export function createApp(db, config, transport) {
         const name = text(data.name, "ชื่อ"),
           address = email(data.email),
           phone = typeof data.phone === "string" ? data.phone.trim() : ""
-        if (phone.length > 30) fail(400, "เบอร์โทรไม่ถูกต้อง")
+        if (phone.length > contactFieldLimits.phone) fail(400, "เบอร์โทรไม่ถูกต้อง")
+        // Older callback forms sent contact details only.
+        const hasAttachment = data.attachment !== undefined && data.attachment !== null
+        const hasInquiry = data.subject !== undefined || data.message !== undefined || hasAttachment
+        const subject = hasInquiry ? text(data.subject, "หัวข้อ", contactFieldLimits.subject) : ""
+        const message = hasInquiry ? text(data.message, "ข้อความ", contactFieldLimits.message) : ""
+        if (data.attachments !== undefined) fail(400, "แนบหลักฐานได้หนึ่งไฟล์")
+        if (hasAttachment && (!req.headers.origin || (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin")))
+          fail(403, "กรุณาแนบไฟล์ผ่านแบบฟอร์มบนเว็บไซต์")
+        let evidence = null
+        if (hasAttachment) {
+          const input = data.attachment
+          if (!input || typeof input !== "object" || Array.isArray(input)) fail(400, "แนบหลักฐานได้หนึ่งไฟล์")
+          evidence = document({name: "contact-evidence", data: input.data}, {maxBytes: contactEvidenceMaxBytes})
+          if (input.type !== evidence.mime) fail(400, "ชนิดไฟล์ไม่ตรงกับเนื้อหา")
+        }
         const now = new Date().toISOString()
-        const inserted=await db.prepare("INSERT INTO leads(id,type,name,email,phone,source,created,updated) VALUES (?,?,?,?,?,'CONTACT',?,?) ON CONFLICT(id) DO NOTHING RETURNING id").get(config.interactiveDemo?(scope.leadIds?.[data.email]||scope.leadId):randomUUID(),data.type,name,address,phone,now,now);if(!inserted)fail(409,'บันทึกข้อมูลติดต่อ E2E นี้แล้ว')
+        const id = config.interactiveDemo ? (scope.leadIds?.[data.email] || scope.leadId) : randomUUID()
+        await db.transaction(async () => {
+          const inserted = await db.prepare(
+            "INSERT INTO leads(id,type,name,email,phone,subject,message,source,created,updated) VALUES (?,?,?,?,?,?,?,'CONTACT',?,?) ON CONFLICT(id) DO NOTHING RETURNING id",
+          ).get(id, data.type, name, address, phone, subject, message, now, now)
+          if (!inserted) fail(409, 'บันทึกข้อมูลติดต่อ E2E นี้แล้ว')
+          if (evidence) await db.prepare("INSERT INTO contact_inquiry_attachments(lead_id,mime,bytes) VALUES (?,?,?)")
+            .run(id, evidence.mime, evidence.bytes)
+        })
         return json({ ok: true })
       }
       if (req.method === "GET" && path === "/api/packages") {
@@ -916,7 +980,12 @@ export function createApp(db, config, transport) {
           }
         }
         if(path === "/api/auth/admin-login" && !await hasAdminAccess(db,user))fail(403,"เฉพาะบัญชี Admin เท่านั้น");
-        const { csrf, cookie: sessionCookie } = await issueSession(req, user,{expectedPasswordHash:user.password_hash})
+        const staffFactor=path==='/api/auth/admin-login' && staffMfaRequired(config);
+        if(staffFactor){
+          const challenge=await verifyStaffFactor(db,user,data,config,config.adminPasswordSetupTransport||config.otpLoginTransport||transport);
+          if(challenge)return json(challenge,202);
+        }
+        const { csrf, cookie: sessionCookie } = await issueSession(req, user,{expectedPasswordHash:user.password_hash,staffFactorVerified:staffFactor})
         res.setHeader("Set-Cookie", sessionCookie)
         return json({
           user: {
@@ -975,29 +1044,37 @@ export function createApp(db, config, transport) {
       }
       if (req.method === "GET" && path === "/api/public/villas") {
         await rateLimit(req, "public")
+        const selectorOnly=url.searchParams.get("view")==="selector";
         const requestedLimit=url.searchParams.get("limit");
         const limit=requestedLimit===null?null:Number(requestedLimit);
         if(requestedLimit!==null&&(!/^\d+$/.test(requestedLimit)||!Number.isInteger(limit)||limit<1||limit>100))fail(400,"จำนวนที่พักต้องเป็นจำนวนเต็ม 1–100");
         const province=(url.searchParams.get("province")||"").trim();
         if(province.length>100||/[\x00-\x1f]/.test(province))fail(400,"จังหวัดไม่ถูกต้อง");
+        const requestedProvince=normalizeProvince(province)??province;
         const villas=[];
-        for await(const {villas:published,trustContext:context} of readPublicDirectoryBatches(db,membershipTrustOptions,{initialSize:limit??100,province})){
-          const rows=published.filter(v=>!province||v.province===province);
-          const batch=await Promise.all(rows.map(async v=>({
+        for await(const {villas:published,trustContext:context} of readPublicDirectoryBatches(db,membershipTrustOptions,{initialSize:limit??100,province,publicEvidence:!selectorOnly})){
+          const rows=published.filter(v=>!province||(normalizeProvince(v.province)??v.province.trim())===requestedProvince);
+          const batch=await Promise.all(rows.map(async v=>{
+            const trust=await trustDto(db,v,context);
+            const qrStatus=trust.publicQrStatus||trust.qrStatus;
+            if(selectorOnly)return {id:v.id,qr:v.qr,name:v.name,nameEn:v.name_en,province:normalizeProvince(v.province)??v.province,isDemo:isDemoVilla(v),qrStatus};
+            return {
               id: v.id,
               isDemo: isDemoVilla(v),
               name: v.name,
               nameEn: v.name_en,
-              province: v.province,
               qr: v.qr,
               photoUrl: v.photo_url,
               demoImage: config.appEnvironment==='staging'&&isDemoVilla(v),
               photoUploadedAt: v.photo_uploaded_at, photoTakenAt: v.photo_taken_at, photoReviewedAt: v.photo_reviewed_at,
-              guestCapacity: v.guest_capacity,
+              ...publicVillaFacts(v,await storedVillaDetails(db,v,context.settings)),
               updated: v.reviewed_at || null,
               createdAt: v.created,
-              ...(await trustDto(db, v, context)),
-          })));
+              ...trust,
+              qrStatus,
+              trustSummary:await publicTrustSummary(db,v,qrStatus,context),
+            };
+          }));
           for(const villa of batch){
             if((villa.publicQrStatus||villa.qrStatus)!=="ACTIVE")continue;
             villas.push(villa);
@@ -1024,16 +1101,21 @@ export function createApp(db, config, transport) {
         } catch (error) {
           if (error.status !== 401) throw error
         }
-        if (!adminQrVerification && (v.status !== "approved"||(publicTrust.publicQrStatus||publicTrust.qrStatus)!=="ACTIVE")) {const trust=publicTrust;return json({qr:v.qr,status:v.status,ownerVerification:null,valid:false,locked:true,premiumBanner:false,qrStatus:trust.qrStatus,verificationLevel:"REGISTERED",verificationStatus:trust.verificationStatus})}
-        const unlocked = adminQrVerification && viewer?.role === "admin";
+        const qrStatus=adminQrVerification?qrTrust.qrStatus:publicTrust.publicQrStatus||publicTrust.qrStatus;
+        if (!adminQrVerification && (v.status !== "approved"||qrStatus!=="ACTIVE")) {const trust=publicTrust;return json({qr:v.qr,status:v.status,ownerVerification:null,valid:false,locked:true,premiumBanner:false,qrStatus,trustSummary:await publicTrustSummary(db,v,"INACTIVE",qrContext),verificationLevel:"REGISTERED",verificationStatus:trust.verificationStatus})}
+        const unlocked = adminQrVerification && viewer?.role === "admin" && viewer.businessPermissions?.includes('payments.review');
         const disclosedBank=unlocked?await registryAccount(db,v):null,disclosedPhone=unlocked?await registryContactPhone(db,v):null;
+        const details=await storedVillaDetails(db,v);
+        const facts=publicVillaFacts(v,details);
         res.setHeader("Cache-Control","private, no-store");res.setHeader("Vary","Cookie")
         return json({
           name: v.name,
           nameEn: v.name_en,
           ...(adminQrVerification?{villaId:v.id}:{}),
-          propertyDetails: v._approvedSnapshot?.propertyDetails?.details??await villaPage(db,v),
-          guestCapacity:v.guest_capacity,
+          propertyDetails: publicVillaDetails(v,details,facts),
+          ...facts,
+          trustSummary:await publicTrustSummary(db,v,qrStatus,qrContext),
+          ...(unlocked?{factWarnings:villaFactWarnings(v,details)}:{}),
           ...(unlocked?{bankName:disclosedBank.bankName,accountName:disclosedBank.accountName}:{}),
           ownerVerification: await publicOwnerVerification(db,v),
           ownerVerificationRequired: ["starter","pro","premium"].includes(v.package_id),
@@ -1042,7 +1124,6 @@ export function createApp(db, config, transport) {
           photoUrl: v.photo_url,
       demoImage: config.appEnvironment==='staging'&&isDemoVilla(v),
       photoUploadedAt: v.photo_uploaded_at, photoTakenAt: v.photo_taken_at, photoReviewedAt: v.photo_reviewed_at,
-          province: v.province,
           status: v.status,
           qr: v.qr,
           expires: v.expires,
@@ -1086,6 +1167,11 @@ export function createApp(db, config, transport) {
       if (path.startsWith("/api/")) {
         if(registryPrecheckRoute(req.method,path))await rateLimit(req,"public")
         const user = await auth(req)
+        if(path==='/api/admin/staff-invitations')return json(await staffInvitations(db,user,req.method,req.method==='POST'?await body(req):{},config));
+        if(path==='/api/account/staff-invitations/accept'&&req.method==='POST'){
+          await rateLimit(req,'staff-invitation');
+          return json(await acceptStaffInvitation(db,user,(await body(req)).token));
+        }
         const roleResult=await businessRoleManagement(db,user,req,path,body,config);if(roleResult!==undefined)return json(roleResult);
         if(path==='/api/admin/audit-log'&&req.method==='GET')return json({audits:await db.prepare('SELECT id,actor_id,action,target_id,created FROM audits ORDER BY created DESC LIMIT 100').all(),decisions:(await db.prepare("SELECT value FROM system_settings WHERE key LIKE 'decision_audit:%' ORDER BY value::jsonb->>'at' DESC LIMIT 100").all()).map(r=>JSON.parse(r.value))});
         if(['/api/admin/villa-archive','/api/merchant/villa-archive'].includes(path)){if(path.includes('/admin/')&&user.role!=='admin')fail(403,'Admin required');return json(await villaArchive(db,user,req.method,req.method==='GET'?{id:url.searchParams.get('id')}:await body(req),config));}
@@ -1294,6 +1380,18 @@ export function createApp(db, config, transport) {
             ),
           })
         }
+        const contactEvidence = path.match(/^\/api\/admin\/leads\/([a-f0-9-]{36})\/evidence$/)
+        if (req.method === "GET" && contactEvidence) {
+          if (user.role !== "admin") fail(403, "เฉพาะผู้ตรวจด้านการเงิน")
+          const file = await db.prepare("SELECT mime,bytes FROM contact_inquiry_attachments WHERE lead_id=?").get(contactEvidence[1])
+          if (!file) fail(404, "ไม่พบไฟล์หลักฐาน")
+          await audit(db, user, "payment.contact_evidence.download", contactEvidence[1])
+          const extension = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}[file.mime]
+          res.writeHead(200, {"Content-Type": file.mime, "Content-Length": file.bytes.length,
+            "Content-Disposition": `attachment; filename="contact-evidence-${contactEvidence[1]}.${extension}"`,
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox"})
+          return res.end(Buffer.from(file.bytes))
+        }
         const docMatch = path.match(/^\/api\/(admin\/)?documents\/([a-f0-9-]+)$/)
         if (req.method === "GET" && docMatch) {
           if(docMatch[1]&&user.role!=="admin")fail(403,"เฉพาะ Admin")
@@ -1302,6 +1400,7 @@ export function createApp(db, config, transport) {
             .get(docMatch[2])
           if (!file || (user.role !== "admin" && file.owner_id !== user.id))
             fail(404, "ไม่พบเอกสาร")
+          if(documentStaffRequests.has(req)&&!await isReviewDocument(db,file))fail(403,'ไม่มีสิทธิ์เปิดเอกสารนี้');
           await audit(db,user,'document.access',file.id)
           securityEvent('document.accessed',{actorId:user.id,targetId:file.id})
           res.writeHead(200, {
@@ -1472,7 +1571,7 @@ export function createApp(db, config, transport) {
             fail(400, "เบอร์โทรไม่ถูกต้อง")
           if (contacts[3] && !/^[0-9 -]{6,30}$/.test(contacts[3]))
             fail(400, "เลขบัญชีไม่ถูกต้อง")
-          const capacity = guestCapacity(data.guestCapacity) ?? 1
+          const capacity = guestCapacity(data.guestCapacity) ?? null
           const file = document(data.document)
           const id = await transaction(db, async () => {
             await assertWriteSession(db,user);
@@ -1518,7 +1617,7 @@ export function createApp(db, config, transport) {
               .prepare("UPDATE villas SET photo_url=?,guest_capacity=?,photo_uploaded_at=?,photo_taken_at=? WHERE id=?")
               .run(photoUrl, capacity, photoUrl ? new Date().toISOString() : null, data.photoTakenAt ? mediaDate(data.photoTakenAt) : null, id)
             // Apply agreed defaults only to the newly created Villa; preserve replay/description workflow.
-            await db.prepare('INSERT INTO system_settings(key,value) VALUES (?,?)').run('villa_page:'+id,JSON.stringify({details:{isDemo:isDemoVilla({email:address}),description:'',location:'',guestCapacity:capacity,bedrooms:1,bathrooms:1,amenities:[],rules:[],checkIn:'',checkOut:'',notice:''}}));
+            await db.prepare('INSERT INTO system_settings(key,value) VALUES (?,?)').run('villa_page:'+id,JSON.stringify({details:{isDemo:isDemoVilla({email:address}),description:'',location:'',guestCapacity:capacity,bedrooms:null,bathrooms:null,amenities:[],rules:[],checkIn:'',checkOut:'',notice:''}}));
             await saveVillaDescription(db,await db.prepare('SELECT * FROM villas WHERE id=?').get(id),data.description);
             if(data.mediaUploads!==undefined){
               if(!Array.isArray(data.mediaUploads)||data.mediaUploads.length>12)fail(400,'รูปเพิ่มเติมไม่เกิน 10 รูป และวิดีโอไม่เกิน 2 รายการ');
@@ -1575,6 +1674,7 @@ export function createApp(db, config, transport) {
               const publicTrial=Boolean(freeTrial)||releaseMode==='PHASE1_PUBLIC'&&freePeriod?.state==='ACTIVE'
               if(phase1&&data.status==='approved'&&!hasApprovedSnapshot&&!publicTrial){
                 if(config.phase1ActivationMode!=='APPROVED_EXPLICIT_GRANTS')fail(409,'Phase1 initial activation terms are not approved')
+                await requireBusinessPermission(db,user,config,'payments.review');
                 approvedInitialGrant=await initialGrantForReview(db,villa,config.phase1InitialGrantPolicy,Date.parse(reviewedAt),user,config.qaGrantContext)
               }
               const level = data.verificationLevel || (villa.payments === 0 ? "BASIC_CHECKED" : "VERIFIED")

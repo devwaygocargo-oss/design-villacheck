@@ -10,9 +10,11 @@ import { useEffect, useRef, useState } from "react"
 import { api } from "./api"
 import type { HomeBannerItem } from "./cms"
 import { useCms,usePresentation } from "./cms"
+import {discoveryDefaults} from "../server/cms-home-config.mjs";
 export default function HomeBanner() {
   const {locale}=usePublicLanguage();
   const { home } = useCms()
+  const discovery={...discoveryDefaults,...home.discovery};
   const presentation=usePresentation()
   const [now, setNow] = useState(Date.now())
   const [advertisements, setAdvertisements] = useState<HomeBannerItem[]>([])
@@ -163,11 +165,11 @@ export default function HomeBanner() {
             {slide.id==="villacheck-intro" && (locale==="en"?home.en?.eyebrow:home.eyebrow)?.trim() && <span className="kicker">{locale==="en"?home.en?.eyebrow:home.eyebrow}</span>}
             {slide.title?.trim() && <h2>{slide.title}</h2>}
             {slide.description?.trim() && <p>{slide.description}</p>}
-            {slide.href && slide.label?.trim() && (
+            {slide.href && slide.label?.trim() && !(slide.id==="villacheck-intro" && discovery.visible && discovery.searchVisible && ["#page=directory","/search"].includes(slide.href)) && (
               <a
                 className="sun-button"
                 tabIndex={i === current ? 0 : -1}
-                href={slide.href}
+                href={slide.href==="#page=directory" ? "/search" : slide.href}
                 {...(slide.href.startsWith("https:")
                   ? { target: "_blank", rel: "noopener noreferrer" }
                   : {})}

@@ -114,6 +114,8 @@ export function openDatabase(path) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
   }
   migrate("users", "business_name_en", "TEXT NOT NULL DEFAULT ''")
+  for (const field of ["subject", "message"])
+    migrate("leads", field, "TEXT NOT NULL DEFAULT ''")
   migrate("villas", "name_en", "TEXT NOT NULL DEFAULT ''")
   for (const column of ["photo_uploaded_at","photo_taken_at","photo_reviewed_at"]) migrate("villas", column, "TEXT")
   migrate(

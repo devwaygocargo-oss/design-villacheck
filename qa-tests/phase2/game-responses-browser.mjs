@@ -17,10 +17,10 @@ try{
    const errors=[];const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
    for(const role of ['merchant','admin']){
     const r=await ctx.request.post(f.base+'/api/auth/'+(role==='admin'?'admin-login':'login'),{headers:{Origin:f.base},data:{email:f.users[role].email,password:syntheticPassword}});assert.equal(r.status(),200);
-    await page.goto(base+'/'+role+'#page='+(role==='admin'?'admin-membership':'owner-membership'));await page.getByRole('region',{name:'New package terms'}).waitFor();
-    assert.equal(await page.getByText('ยังไม่รวม VAT / VAT-exclusive',{exact:false}).count(),4);assert.equal(await page.getByText('รวม VAT / VAT-inclusive',{exact:false}).count(),0);rows.push({width,role,status:'PASS',flow:'Four unchanged base prices are VAT exclusive; new terms and pending Finance shown'});
+    await page.goto(base+'/'+role+'#page='+(role==='admin'?'admin-membership':'owner-membership'));await page.getByRole('region',{name:/^(?:เงื่อนไขแพ็กเกจใหม่|New package terms)$/}).waitFor();
+    assert.equal(await page.getByText(/(?:ยังไม่รวม VAT|VAT-exclusive)/,{exact:false}).count(),4);assert.equal(await page.getByText(/(?:รวม VAT|VAT-inclusive)/,{exact:false}).count(),0);rows.push({width,role,status:'PASS',flow:'Four unchanged base prices are VAT exclusive; new terms and pending Finance shown'});
     await page.getByText('ราคาไม่รวม VAT · แพ็กเกจ 30 วันนับจากบริษัทอนุมัติ · ลูกค้ากดต่ออายุเอง',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'สร้างคำสั่งซื้อ Sandbox',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'ยืนยันชำระสำเร็จ'}).count(),0);rows.push({width,role,status:'PASS',flow:'30-day company approval and manual renewal displayed; financial creation/simulation unavailable'});
-    assert.equal(await page.getByRole('heading',{name:'ตารางแบนเนอร์ / Promotions',exact:true}).count(),0);
+    assert.equal(await page.getByRole('heading',{name:/^(?:ตารางแบนเนอร์|Promotions)$/,exact:true}).count(),0);
     if(role==='merchant'){
      const review=page.getByRole('region',{name:'Company approval preparation',exact:true});await review.getByLabel('Requested approval package',{exact:true}).selectOption('premium');
      await review.getByRole('button',{name:'ส่งคำขอตรวจสอบ / Submit review request',exact:true}).click();await review.getByText('premium · รอตรวจสอบ / Pending review',{exact:true}).waitFor();
@@ -35,8 +35,8 @@ try{
      assert.equal((await f.expect('/phase2/company-approval-requests',undefined,f.sessions.admin)).requests[0].status,'PENDING_REVIEW');
      rows.push({width,role,status:'PASS',flow:'Existing Admin previews server-only synthetic VAT/30-day period without company approval, invoice, payment or grant'});
      const channel=page.getByRole('combobox',{name:/^ช่องทาง/});await channel.waitFor({state:'visible'});assert.deepEqual(await channel.locator('option').allTextContents(),['Facebook']);
-     await page.getByRole('button',{name:'ส่ง Email ที่รอส่ง / Deliver queued Email',exact:true}).isDisabled().then(assert);
-     await page.getByLabel('ที่พัก / Villa',{exact:true}).selectOption(f.villas[3].id);
+     await page.getByRole('button',{name:/^(?:ส่ง Email ที่รอส่ง|Deliver queued Email)$/,exact:true}).isDisabled().then(assert);
+     await page.getByLabel(/^(?:ที่พัก|Villa)$/,{exact:true}).selectOption(f.villas[3].id);
      await page.getByRole('combobox',{name:/^งานทีม\/แพ็กเกจ/}).selectOption('TEAM');await channel.selectOption('instagram');await page.getByRole('combobox',{name:/^งานทีม\/แพ็กเกจ/}).selectOption('PACKAGE');
      await page.getByLabel('เดือนที่ใช้สิทธิ์',{exact:true}).fill(new Date(f.now()).toISOString().slice(0,7));
      const submitted=page.waitForRequest(r=>r.url().endsWith('/api/phase2/social')&&r.method()==='POST');

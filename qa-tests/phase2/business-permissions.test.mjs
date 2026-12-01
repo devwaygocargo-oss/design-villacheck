@@ -1,3 +1,4 @@
+import {authorizeFixtureFinance} from './finance-fixture.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
 import {fixture} from './fixture.mjs';
 import {dailyPermissions,ownerPermissions,businessPermissions,permissionForRequest,requireBusinessPermission,withPermissionContext} from '../../server/business-permissions.mjs';
@@ -16,7 +17,7 @@ test('Permission catalog separates daily operations from business configuration 
  await assert.rejects(requireBusinessPermission(f.db,a,f.config,'arbitrary.superuser'),e=>e.status===403);
  assert.equal(permissionForRequest('POST','/api/admin/future-sensitive-operation'),'unmapped.admin');
  await assert.rejects(requireBusinessPermission(f.db,a,f.config,permissionForRequest('POST','/api/admin/future-sensitive-operation')),e=>e.status===403);
- for(const [method,path,p] of [['POST','/api/admin/receiving-bank','bank.manage'],['POST','/api/admin/packages/basic','packages.configure'],['POST','/api/admin/subscriptions/'+randomUUID(),'memberships.manage'],['POST','/api/admin/settings','system.configure'],['POST','/api/admin/promotions','promotions.configure'],['POST','/api/admin/payment-gateway','gateway.configure'],['POST','/api/admin/access-roles','roles.manage'],['POST','/api/invoices/'+randomUUID()+'/confirm','payments.review'],['POST','/api/admin/owner-verification','kyc.review']])assert.equal(permissionForRequest(method,path),p);
+ for(const [method,path,p] of [['POST','/api/admin/receiving-bank','bank.manage'],['POST','/api/admin/packages/basic','packages.configure'],['POST','/api/admin/subscriptions/'+randomUUID(),'subscriptions.configure'],['POST','/api/admin/settings','system.configure'],['POST','/api/admin/promotions','promotions.configure'],['POST','/api/admin/payment-gateway','gateway.configure'],['POST','/api/admin/access-roles','roles.manage'],['POST','/api/invoices/'+randomUUID()+'/confirm','payments.review'],['POST','/api/admin/owner-verification','kyc.review']])assert.equal(permissionForRequest(method,path),p);
 });
 test('Ordinary Admin can use operational APIs but bank/system/role requests are denied server-side',async t=>{
  const f=await fixture(candidate);t.after(f.close);
@@ -71,8 +72,8 @@ test('Owner-only KYC approval remains verifiable through its scoped audit, witho
  assert.equal((await f.db.prepare('SELECT role FROM users WHERE id=?').get(f.users.reviewer.id)).role,'user');
  f.advance(5000);await f.expect('/phase2/trial',{villaId:v.id},f.sessions.admin);
 });
-test('Admin payment approve/reject records actual actor and outcome; audit failure rolls back simulated payment',async t=>{
- const f=await fixture();t.after(f.close);f.config.phase2Enabled=false;f.config.paymentAccessMode='LEGACY_MANUAL';
+test('Finance staff payment approve/reject records actual actor and outcome; audit failure rolls back simulated payment',async t=>{
+ const f=await fixture();t.after(f.close);await authorizeFixtureFinance(f.db,f.users.admin);f.config.phase2Enabled=false;f.config.paymentAccessMode='LEGACY_MANUAL';
  const ids=[];for(const v of f.villas.slice(0,3)){const id=randomUUID();ids.push(id);await f.db.prepare("INSERT INTO invoices(id,villa_id,amount,months,status,proof_id,reference,created,package_id) VALUES (?,?,?,1,'submitted',?,?,?,?)").run(id,v.id,1200,v.document_id,'SYNTHETIC_LOCAL_AUDIT_'+id,new Date().toISOString(),v.package_id);}
  await f.expect('/invoices/'+ids[0]+'/confirm',{},f.sessions.merchant,403);
  const approved=await fetch(f.base+'/api/invoices/'+ids[0]+'/confirm',{method:'POST',headers:{Origin:f.base,Cookie:f.sessions.admin.cookie,'Content-Type':'application/json','X-CSRF-Token':f.sessions.admin.csrf,'X-Request-ID':'FORGED_CLIENT_REFERENCE'},body:'{}'});assert.equal(approved.status,200);const requestId=approved.headers.get('X-Request-ID');await approved.json();assert.match(requestId,/^[a-f0-9-]{36}$/);

@@ -2,11 +2,13 @@
 // Resource recognition does not grant authorization or bypass release policy.
 const exact=new Set([
   "/api/account/privacy-requests",
+  "/api/account/staff-invitations/accept",
   "/api/admin/acceptance",
   "/api/admin/access-roles",
   "/api/admin/accounts",
   "/api/admin/advertisements",
   "/api/admin/audit-log",
+  "/api/admin/bank-evidence",
   "/api/admin/basic-promotion",
   "/api/admin/change-approvals",
   "/api/admin/checks",
@@ -46,6 +48,7 @@ const exact=new Set([
   "/api/admin/settings/demo-villas",
   "/api/admin/social-jobs",
   "/api/admin/social-materials",
+  "/api/admin/staff-invitations",
   "/api/admin/subscriptions",
   "/api/admin/tickets",
   "/api/admin/users",
@@ -121,6 +124,7 @@ const exact=new Set([
   "/api/public/advertisements",
   "/api/public/cms",
   "/api/public/events",
+  "/api/public/precheck",
   "/api/public/privacy-notice",
   "/api/public/property-media",
   "/api/public/reports",
@@ -164,6 +168,10 @@ const patterns=[
   },
   {
     "pattern": "^\\/api\\/(?:merchant\\/villas|villas|admin\\/qr)\\/([a-f0-9-]+)",
+    "flags": ""
+  },
+  {
+    "pattern": "^\\/api\\/(?:payments|invoices|receiving-bank)(?:\\/|$)",
     "flags": ""
   },
   {
@@ -243,7 +251,7 @@ const patterns=[
     "flags": ""
   },
   {
-    "pattern": "^\\/api\\/admin\\/(merchant-registrations|registration-documents|owner-verification|ownership-documents|bank-evidence)(?:\\/|$)",
+    "pattern": "^\\/api\\/admin\\/(merchant-registrations|registration-documents|owner-verification|ownership-documents)(?:\\/|$)",
     "flags": ""
   },
   {
@@ -311,7 +319,15 @@ const patterns=[
     "flags": ""
   },
   {
+    "pattern": "^\\/api\\/admin\\/leads\\/([a-f0-9-]{36})\\/evidence$",
+    "flags": ""
+  },
+  {
     "pattern": "^\\/api\\/admin\\/leads\\/([a-f0-9-]+)$",
+    "flags": ""
+  },
+  {
+    "pattern": "^\\/api\\/admin\\/leads\\/[a-f0-9-]{36}\\/evidence$",
     "flags": ""
   },
   {
@@ -491,6 +507,10 @@ const patterns=[
     "flags": ""
   },
   {
+    "pattern": "^\\/api\\/phase2\\/(orders|payment|company-decisions|company-approval-requests|sandbox)(?:\\/|$)",
+    "flags": ""
+  },
+  {
     "pattern": "^\\/api\\/public\\/(cms-media|property-media-file|villa-photo|review-media)\\/",
     "flags": ""
   },
@@ -564,6 +584,10 @@ const patterns=[
   },
   {
     "pattern": "^\\/api\\/villas\\/([a-f0-9-]+)\\/verification-level$",
+    "flags": ""
+  },
+  {
+    "pattern": "^\\/api\\/villas\\/[^/]+\\/(?:purchase|upgrade|renew|package|payment)",
     "flags": ""
   },
   {

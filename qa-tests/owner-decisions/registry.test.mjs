@@ -1,3 +1,4 @@
+import {authorizeFixtureFinance} from '../phase2/finance-fixture.mjs';
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
@@ -5,7 +6,7 @@ import {createUser} from '../../server/database.mjs'
 import {registryPrecheckFixture,registeredAccount,merchantAccount,privatePhone,privateHolder} from '../closure/helpers/registry-precheck-fixture.mjs'
 const proof=Buffer.from('%PDF-1.4\nSynthetic bank confirmation for automated tests only\n%%EOF'),file={name:'synthetic-bank-confirmation.pdf',type:'application/pdf',data:'data:application/pdf;base64,'+proof.toString('base64')}
 test('registry precheck uses real records, independent bank evidence and protected optional comparison',async t=>{
- const f=await registryPrecheckFixture();t.after(()=>f.close());const user=await f.login(f.other),admin=await f.login(f.admin),merchant=await f.login(f.legacy),v=f.villas,bankPath='/admin/registry-bank-verification',detail=async(qr,actor=user)=>(await f.expect('/user/precheck/registry?qr='+qr,undefined,actor)).body
+ const f=await registryPrecheckFixture();t.after(()=>f.close());await authorizeFixtureFinance(f.db,f.admin);const user=await f.login(f.other),admin=await f.login(f.admin),merchant=await f.login(f.legacy),v=f.villas,bankPath='/admin/registry-bank-verification',detail=async(qr,actor=user)=>(await f.expect('/user/precheck/registry?qr='+qr,undefined,actor)).body
  const unchanged=await f.db.prepare('SELECT id,owner_id,phone,bank_name,account_name,account_number FROM villas ORDER BY id').all(),merchantBefore=(await f.db.prepare('SELECT value FROM system_settings WHERE key=?').get('merchant_receiving_bank:'+f.legacy.id)).value
  let record,view
  await t.test('authenticated explicit bilingual search returns bounded public suggestions and multiple matching properties',async()=>{

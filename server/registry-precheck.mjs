@@ -24,10 +24,48 @@ export function registryPrecheckRoute(method,path){return method==='GET'&&['/api
 export function assertRegistryPrecheckRole(user,path){if(!user)fail(401,'กรุณาเข้าสู่ระบบ');if(user.role!==(path.startsWith('/api/admin/')?'admin':'user'))fail(403,'บัญชีนี้ไม่มีสิทธิ์เข้าถึงข้อมูลส่วนนี้')}
 async function budget(db,user,kind,limit){const now=Date.now(),key=digest(['registry-precheck',kind,user.id]);const row=await db.transaction(()=>db.prepare('INSERT INTO rate_limits(key,count,expires) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN rate_limits.expires<=? THEN 1 ELSE rate_limits.count+1 END,expires=CASE WHEN rate_limits.expires<=? THEN excluded.expires ELSE rate_limits.expires END RETURNING count').get(key,now+15*60000,now,now));if(row.count>limit)fail(429,'คำขอถี่เกินไป กรุณารอ 15 นาที')}
 export async function registryContactPhone(db,villa){return villa.phone||(await merchantProfile(db,{id:villa.owner_id,role:'merchant'}))?.fields.phone||(await db.prepare('SELECT phone FROM users WHERE id=?').get(villa.owner_id))?.phone||'';}
-export async function registryAccount(db,villa){
+
+function comparablePhone(value) {
+ const digits=value.replace(/[\s()-]/g,'');
+ return digits.startsWith('+66') ? '0'+digits.slice(3) : digits;
+}
+
+// A guest supplies an exact identifier for a named, currently published villa.
+// The response has no registry fields, user history, or copy of the submitted value.
+export async function guestRegistryComparison(db,data,trustOptions) {
+ if(!data || typeof data!=='object' || Array.isArray(data))fail(400,'กรุณาระบุข้อมูลที่ต้องการตรวจ');
+ fields(data,['qr','kind','value']);
+ if(!ref(data.qr) || !['account','phone'].includes(data.kind) || typeof data.value!=='string' || data.value.length>40){
+  fail(400,'กรุณาเลือกที่พักและระบุข้อมูลให้ครบ');
+ }
+ const phone=data.kind==='phone';
+ const supplied=phone ? comparablePhone(data.value) : normalize(data.value);
+ if(!(phone ? /^0\d{8,9}$/ : /^\d{6,30}$/).test(supplied))fail(400,'รูปแบบข้อมูลไม่ถูกต้อง');
+ const current=await target(db,data.qr);
+ const state=await eligibility(db,current,trustOptions);
+ if(!state.available)return {result:'NO_DATA'};
+ const villa=await publicRevision(db,current,undefined,trustOptions);
+ if(villa?.status!=='approved')return {result:'NO_DATA'};
+ let expected;
+ if(phone){
+  expected=comparablePhone(await registryContactPhone(db,villa));
+  if(!/^0\d{8,9}$/.test(expected))return {result:'NO_DATA'};
+ }else{
+  const account=await registryAccount(db,villa);
+  if(!completeBank(account))return {result:'NO_DATA'};
+  expected=account.accountNumber;
+ }
+ return {result:supplied===expected?'MATCH':'MISMATCH'};
+}
+async function registrySetting(db,key,context){
+ if(!context?.publicEvidence)return read(db,key);
+ const row=context.settings.get(key);
+ return row?JSON.parse(row.value):null;
+}
+export async function registryAccount(db,villa,context){
  const anyPropertyField=[villa.bank_name,villa.account_name,villa.account_number].some(v=>typeof v==='string'&&v.trim())
  if(anyPropertyField)return{source:'PROPERTY',revision:villa.reviewed_at||null,bankName:villa.bank_name||'',accountName:villa.account_name||'',accountNumber:normalize(villa.account_number)}
- const bank=await read(db,'merchant_receiving_bank:'+villa.owner_id)
+ const bank=await registrySetting(db,'merchant_receiving_bank:'+villa.owner_id,context)
  return bank?{source:'MERCHANT',revision:bank.revision||0,bankName:typeof bank.bankName==='string'?bank.bankName:'',accountName:typeof bank.accountName==='string'?bank.accountName:'',accountNumber:normalize(bank.accountNumber)}:{source:null,bankName:'',accountName:'',accountNumber:''}
 }
 const fingerprint=(villa,bank)=>digest([villa.id,villa.owner_id,bank.source,bank.revision||null,bank.bankName,bank.accountName,bank.accountNumber])
@@ -75,18 +113,44 @@ async function eligibility(db,villa,trustOptions) {
  }
  return {available:true,status:null};
 }
-async function bankEvidence(db,villa,bank){
- const record=await read(db,'registry_bank_verification:'+villa.id)
+async function bankEvidence(db,villa,bank,context){
+ const record=await registrySetting(db,'registry_bank_verification:'+villa.id,context)
  if(!record||record.fingerprint!==fingerprint(villa,bank))return{status:anyBank(bank)?'REGISTERED_NOT_INDEPENDENTLY_VERIFIED':'NO_REGISTERED_INFORMATION',lastVerifiedAt:null}
- const doc=record.evidenceId?await db.prepare('SELECT id,owner_id,mime,bytes FROM documents WHERE id=?').get(record.evidenceId):null
- const proof=doc&&doc.owner_id===record.uploadedBy&&['application/pdf','image/jpeg','image/png'].includes(doc.mime)&&digest(Buffer.from(doc.bytes).toString('base64'))===record.evidenceHash
+ let proof=false;
+ if(record.evidenceId&&db.dialect==='postgres'){
+  // The existing receipt hashes JSON.stringify(base64). Compute that exact digest in PostgreSQL
+  // instead of transferring a private document into a public listing request.
+  const doc=await db.prepare(`SELECT encode(sha256(convert_to(to_json(replace(encode(bytes,'base64'),chr(10),''))::text,'UTF8')),'hex') AS fingerprint
+   FROM documents WHERE id=? AND owner_id=? AND mime IN ('application/pdf','image/jpeg','image/png')`).get(record.evidenceId,record.uploadedBy);
+  proof=Boolean(doc&&doc.fingerprint===record.evidenceHash);
+ }else if(record.evidenceId){
+  const doc=await db.prepare('SELECT owner_id,mime,bytes FROM documents WHERE id=?').get(record.evidenceId);
+  proof=Boolean(doc&&doc.owner_id===record.uploadedBy&&['application/pdf','image/jpeg','image/png'].includes(doc.mime)&&digest(Buffer.from(doc.bytes).toString('base64'))===record.evidenceHash);
+ }
  if(!proof)return{status:anyBank(bank)?'REGISTERED_NOT_INDEPENDENTLY_VERIFIED':'NO_REGISTERED_INFORMATION',lastVerifiedAt:null}
  if(record.status==='pending')return{status:'PENDING_VERIFICATION',lastVerifiedAt:null}
  const reviewer=record.reviewedBy?await db.prepare('SELECT id,role FROM users WHERE id=?').get(record.reviewedBy):null
  const verified=record.status==='accepted'&&completeBank(bank)&&await approvedReviewAuthority(db,reviewer,villa.id,record.reviewedAt,'BANK_IDENTITY')&&reviewer.id!==villa.owner_id&&validDate(record.reviewedAt)&&record.checks?.accountNumberMatched===true&&record.checks?.accountHolderMatched===true&&record.checks?.bankMatched===true&&['BANK_STATEMENT','BANK_CONFIRMATION'].includes(record.evidenceType)
  return{status:verified?'VERIFIED':anyBank(bank)?'REGISTERED_NOT_INDEPENDENTLY_VERIFIED':'NO_REGISTERED_INFORMATION',lastVerifiedAt:verified?record.reviewedAt:null,method:verified?'DOCUMENTARY_REVIEW':null}
 }
-async function identityEvidence(db,villa){const record=await read(db,'owner_verification:'+villa.id);if(!record)return{status:'REGISTERED_NOT_INDEPENDENTLY_VERIFIED',lastVerifiedAt:null};if(record.status==='pending')return{status:'PENDING_VERIFICATION',lastVerifiedAt:null};const ids=[record.files?.face?.id,record.files?.house?.id];if(record.status!=='accepted'||!validDate(record.reviewedAt)||(!ids.every(Boolean)||ids[0]===ids[1])||record.checks?.faceMatched!==true||record.checks?.houseMatched!==true||record.checks?.ownerConfirmed!==true)return{status:'REGISTERED_NOT_INDEPENDENTLY_VERIFIED',lastVerifiedAt:null};const reviewer=await db.prepare('SELECT id,email,role FROM users WHERE id=?').get(record.reviewedBy);for(const [index,id]of ids.entries()){const doc=await db.prepare('SELECT owner_id,mime FROM documents WHERE id=?').get(id),allowed=index===0?['image/jpeg','image/png','video/mp4']:['application/pdf','image/jpeg','image/png'];if(doc?.owner_id!==villa.owner_id||!allowed.includes(doc?.mime))return{status:'REGISTERED_NOT_INDEPENDENTLY_VERIFIED',lastVerifiedAt:null}}return{status:await approvedReviewAuthority(db,reviewer,villa.id,record.reviewedAt,'OWNER_IDENTITY')?'VERIFIED':'REGISTERED_NOT_INDEPENDENTLY_VERIFIED',lastVerifiedAt:await approvedReviewAuthority(db,reviewer,villa.id,record.reviewedAt,'OWNER_IDENTITY')?record.reviewedAt:null}}
+async function identityEvidence(db,villa,context,{publicSummary=false}={}){
+ const record=await registrySetting(db,'owner_verification:'+villa.id,context);
+ const unverified={status:'REGISTERED_NOT_INDEPENDENTLY_VERIFIED',lastVerifiedAt:null};
+ const noData={status:'NO_REGISTERED_INFORMATION',lastVerifiedAt:null};
+ if(!record)return publicSummary?noData:unverified;
+ if(record.status==='pending')return {status:'PENDING_VERIFICATION',lastVerifiedAt:null};
+ const ids=[record.files?.face?.id,record.files?.house?.id];
+ if(record.status!=='accepted'||!validDate(record.reviewedAt)||!ids.every(Boolean)||ids[0]===ids[1]||
+    record.checks?.faceMatched!==true||record.checks?.houseMatched!==true||record.checks?.ownerConfirmed!==true)return publicSummary?noData:unverified;
+ const [reviewer,...files]=await Promise.all([
+  db.prepare('SELECT id,email,role FROM users WHERE id=?').get(record.reviewedBy),
+  ...ids.map(id=>db.prepare('SELECT owner_id,mime FROM documents WHERE id=?').get(id)),
+ ]);
+ const allowed=[['image/jpeg','image/png','video/mp4'],['application/pdf','image/jpeg','image/png']];
+ if(files.some((file,i)=>file?.owner_id!==villa.owner_id||!allowed[i].includes(file?.mime)))return publicSummary?noData:unverified;
+ if(!await approvedReviewAuthority(db,reviewer,villa.id,record.reviewedAt,'OWNER_IDENTITY'))return publicSummary?noData:unverified;
+ return {status:'VERIFIED',lastVerifiedAt:record.reviewedAt};
+}
 function authenticatedBank(bank,evidence,withheld=false){if(withheld)return{source:bank.source,bankName:null,accountName:null,accountNumber:null,hasAccountNumber:Boolean(bank.accountNumber),accountNameDisclosure:bank.accountName?'WITHHELD':'NONE',accountNumberDisclosure:bank.accountNumber?'WITHHELD':'NONE',verification:evidence};return{source:bank.source,bankName:bank.bankName||null,accountName:bank.accountName||null,accountNumber:bank.accountNumber||null,hasAccountNumber:Boolean(bank.accountNumber),accountNameDisclosure:bank.accountName?'AUTHORIZED_FULL':'NONE',accountNumberDisclosure:bank.accountNumber?'AUTHORIZED_FULL':'NONE',verification:evidence}}
 export async function registryPrecheckApi(db,user,req,path,url,body,validateDocument,trustOptions={}){
  if(!registryPrecheckRoute(req.method,path))return undefined
@@ -159,6 +223,24 @@ async function adminEvidence(db,user,req,url,body,validateDocument){
  return view()
 }
 // Scoped Staging document access is extended only for evidence created by this workflow.
+export async function publicTrustSummary(db,villa,qrStatus,context){
+ const active=qrStatus==='ACTIVE';
+ const qr={status:active?'VERIFIED':'INACTIVE',checkedAt:villa.reviewed_at||null};
+ const noData=()=>({status:'NO_DATA',checkedAt:null});
+ if(!active)return {qr,owner:noData(),bank:noData()};
+ const [identity,bank]=await Promise.all([
+  identityEvidence(db,villa,context,{publicSummary:true}),
+  registryAccount(db,villa,context).then(account=>bankEvidence(db,villa,account,context)),
+ ]);
+ const summarize=record=>({
+  status:({VERIFIED:'VERIFIED',PENDING_VERIFICATION:'PENDING',REGISTERED_NOT_INDEPENDENTLY_VERIFIED:'REGISTERED'})[record.status]||'NO_DATA',
+  checkedAt:record.lastVerifiedAt||null,
+ });
+ const owner=summarize(identity);
+ if(villa._approvedSnapshot && !villa._approvedSnapshot.ownerVerification && owner.status==='VERIFIED')return {qr,owner:noData(),bank:summarize(bank)};
+ return {qr,owner,bank:summarize(bank)};
+}
+
 export async function registryBankDocumentAllowed(db,user,method,path){
  const match=path.match(/^\/api\/admin\/documents\/([a-f0-9-]{36})$/)
  if(method!=='GET'||user?.role!=='admin'||!match)return false

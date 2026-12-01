@@ -27,19 +27,19 @@ try{
   try{
    await page.goto(base+'/admin#page=admin-tickets');
    if(width===390)await page.locator('.portal-menu-toggle').click();
-   await page.getByRole('navigation',{name:'เปลี่ยนพื้นที่ทำงาน / Switch workspace'}).getByRole('link',{name:'Business Owner',exact:true}).waitFor();
-   await page.goto(base+'/owner');await page.getByRole('button',{name:/Confirm Owner access/}).waitFor();
+   await page.getByRole('navigation',{name:/^(เปลี่ยนพื้นที่ทำงาน|Switch workspace)$/}).locator('[data-workspace=owner]').waitFor();
+   await page.goto(base+'/owner');await page.getByRole('button',{name:/^(ยืนยันสิทธิ์เจ้าของกิจการ|Confirm owner access)$/}).waitFor();
    if(width===390)await page.locator('.portal-menu-toggle').click();
-   const nav=page.getByRole('navigation',{name:'เปลี่ยนพื้นที่ทำงาน / Switch workspace'});
-   await nav.getByRole('link',{name:'Business Owner',exact:true}).waitFor();assert.equal(bindCalls,0);
-   assert.equal(await nav.getByRole('link',{name:'Business Owner',exact:true}).getAttribute('href'),'/owner?context=admin');
+   const nav=page.getByRole('navigation',{name:/^(เปลี่ยนพื้นที่ทำงาน|Switch workspace)$/});
+   await nav.locator('[data-workspace=owner]').waitFor();assert.equal(bindCalls,0);
+   assert.equal(await nav.locator('[data-workspace=owner]').getAttribute('href'),'/owner?context=admin');
    await page.screenshot({path:dir+'/unbound-'+width+'.png'});
-   allowed=false;await page.evaluate(()=>window.dispatchEvent(new Event('auth-session-changed')));await nav.getByRole('link',{name:'Business Owner',exact:true}).waitFor({state:'detached'});
+   allowed=false;await page.evaluate(()=>window.dispatchEvent(new Event('auth-session-changed')));await nav.locator('[data-workspace=owner]').waitFor({state:'detached'});
    // Wait until refresh has finished, then prove ordinary Admin has no Owner link.
-   await nav.getByRole('link',{name:'Admin',exact:true}).waitFor();assert.equal(await nav.getByRole('link',{name:'Business Owner',exact:true}).count(),0);
-   allowed=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await nav.getByRole('link',{name:'Business Owner',exact:true}).waitFor();
-   for(const code of [401,403]){authStatus=code;await page.getByRole('button',{name:/Confirm Owner access/}).click();await page.getByRole('alert').filter({hasText:code===401?'กรุณาเข้าสู่ระบบ':'Forbidden'}).waitFor();assert.equal(bindCalls,0);assert.equal(bound,false);}
-   authStatus=200;await page.getByRole('button',{name:/Confirm Owner access/}).click();await page.getByRole('heading',{name:'Business Owner workspace',exact:true}).waitFor();assert.equal(bindCalls,1);
+   await nav.locator('[data-workspace=admin]').waitFor();assert.equal(await nav.locator('[data-workspace=owner]').count(),0);
+   allowed=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await nav.locator('[data-workspace=owner]').waitFor();
+   for(const code of [401,403]){authStatus=code;await page.getByRole('button',{name:/^(ยืนยันสิทธิ์เจ้าของกิจการ|Confirm owner access)$/}).click();await page.getByRole('alert').filter({hasText:code===401?'กรุณาเข้าสู่ระบบ':'ยังไม่ได้รับสิทธิ์'}).waitFor();assert.equal(bindCalls,0);assert.equal(bound,false);}
+   authStatus=200;await page.getByRole('button',{name:/^(ยืนยันสิทธิ์เจ้าของกิจการ|Confirm owner access)$/}).click();await page.getByRole('heading',{name:/^(พื้นที่เจ้าของกิจการ VillaCheck|Company owner workspace)$/}).waitFor();assert.equal(bindCalls,1);
    assert(!requests.some(r=>r.path==='/api/auth/me'));assert(requests.filter(r=>r.path==='/api/auth/admin-me').every(r=>r.portal==='admin'));
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:dir+'/bound-'+width+'.png'});
    rows.push({width,status:'PASS_ISOLATED_MOCK_HTTP',checks:['bare Owner uses admin-me','no automatic bind','Owner link from server capability','ordinary Admin no Owner link','session event/focus refresh','401/403 do not bind','explicit confirm opens Owner','no horizontal overflow']});

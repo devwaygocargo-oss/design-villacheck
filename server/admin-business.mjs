@@ -142,14 +142,17 @@ async function adminBusinessCore(
   if (path === "/api/admin/leads" && req.method === "GET") {
     const type = url.searchParams.get("type"),
       q = (url.searchParams.get("search") || "").toLowerCase()
+    const query = user.businessPermissions?.includes("payments.review")
+      ? "SELECT l.*, a.mime AS evidence_type FROM leads l LEFT JOIN contact_inquiry_attachments a ON a.lead_id=l.id ORDER BY l.created DESC"
+      : "SELECT * FROM leads ORDER BY created DESC"
     const rows = await db
-      .prepare("SELECT * FROM leads ORDER BY created DESC")
+      .prepare(query)
       .all()
     return {
       leads: rows.filter(
         (x) =>
           (!type || x.type === type) &&
-          `${x.name} ${x.email} ${x.phone}`.toLowerCase().includes(q),
+          `${x.name} ${x.email} ${x.phone} ${x.subject}`.toLowerCase().includes(q),
       ),
     }
   }

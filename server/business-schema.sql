@@ -9,7 +9,12 @@ CREATE TABLE IF NOT EXISTS system_settings (key TEXT PRIMARY KEY,value TEXT NOT 
 CREATE TABLE IF NOT EXISTS leads (
  id TEXT PRIMARY KEY,user_id TEXT UNIQUE REFERENCES users(id),type TEXT NOT NULL CHECK(type IN ('USER','MERCHANT')),
  name TEXT NOT NULL,email TEXT NOT NULL,phone TEXT NOT NULL DEFAULT '',source TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'NEW',
- notes TEXT NOT NULL DEFAULT '',created TEXT NOT NULL,updated TEXT NOT NULL
+ notes TEXT NOT NULL DEFAULT '',subject TEXT NOT NULL DEFAULT '',message TEXT NOT NULL DEFAULT '',created TEXT NOT NULL,updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contact_inquiry_attachments (
+ lead_id TEXT PRIMARY KEY NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+ mime TEXT NOT NULL CHECK(mime IN ('application/pdf','image/jpeg','image/png')),
+ bytes BYTEA NOT NULL CHECK(length(bytes) BETWEEN 1 AND 1048576)
 );
 CREATE TABLE IF NOT EXISTS payment_qrs (
  id TEXT PRIMARY KEY,payment_id TEXT NOT NULL REFERENCES invoices(id),payload TEXT NOT NULL,

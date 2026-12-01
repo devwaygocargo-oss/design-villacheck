@@ -38,12 +38,14 @@ function PropertyMediaContent({
   qr,
   villaId,
   mode = "public",
+  fallbackCover = "",
   onChanged,
   onBusyChange,
 }: {
   qr?: string
   villaId?: string
   mode?: "public" | "merchant" | "admin"
+  fallbackCover?: string
   onChanged?:()=>void
   onBusyChange?:(busy:boolean)=>void
 }) {
@@ -130,7 +132,7 @@ function PropertyMediaContent({
       if(pathRef.current===path)setBusy(false)
     }
   }
-  if(mode==="public")return <>{loading?<p role="status">{translateSystem("กำลังโหลดรูปภาพและวิดีโอ / Loading media…")}</p>:error?<div role="alert"><p>{error}</p><button type="button" onClick={()=>setPublicRevision(v=>v+1)}>{translateSystem("ลองอีกครั้ง / Retry")}</button></div>:<VillaMediaGallery media={media} coverUrl={coverUrl} demo={demoImage}/>}</>
+  if(mode==="public")return <>{loading?<p role="status">{translateSystem("กำลังโหลดรูปภาพและวิดีโอ / Loading media…")}</p>:error?<div role="alert">{fallbackCover&&<DemoPhoto src={fallbackCover} demo={demoImage} alt={en?"Property cover photo":"รูปปกที่พัก"} className="property-detail-cover"/>}<p>{error}</p><button type="button" onClick={()=>setPublicRevision(v=>v+1)}>{translateSystem("ลองอีกครั้ง / Retry")}</button></div>:<VillaMediaGallery media={media} coverUrl={coverUrl||fallbackCover} demo={demoImage}/>}</>
   return (
     <PropertyWriteFieldset><section className="merchant-panel">
       <h2>{translateSystem("รูปภาพและวิดีโอ")}</h2><p>{translateSystem("รูปหน้าปก")}{" "}{coverUrl?1:0}{translateSystem("/1 · รูปภาพเพิ่มเติม")}{" "}{Math.max(0,counts.images-(coverUrl?1:0))}{translateSystem("/10 · วิดีโอ")}{" "}{counts.videos}/2</p>
