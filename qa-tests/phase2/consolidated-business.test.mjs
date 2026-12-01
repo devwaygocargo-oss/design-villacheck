@@ -7,6 +7,41 @@ import {monthlyQuote,assertPhase2OrderTerms,inclusiveSatang} from '../../server/
 import {permissionForRequest,businessPermissions} from '../../server/business-permissions.mjs';
 import {publicPackageVideoAllowed} from '../../server/phase2-latest-decisions.mjs';
 const DAY=86400000;
+test('Cover lookup supports an approved snapshot after a draft edit and withdraws the original on expiry', async t => {
+ const f=await setup(t);
+ const villa=f.villas[1];
+ async function copyCover(){
+  const id=randomUUID();
+  await f.db.prepare(`INSERT INTO documents(id,owner_id,name,mime,bytes)
+   SELECT ?,owner_id,'villa-photo',mime,bytes FROM documents WHERE id=?`).run(id,villa.photo_url.split('/').at(-1));
+  return '/api/public/villa-photo/'+id;
+ }
+ const approvedPhoto=await copyCover();
+ const draftPhoto=await copyCover();
+ const snapshotKey='villa_approved:'+villa.id;
+ const snapshot=JSON.parse((await f.db.prepare('SELECT value FROM system_settings WHERE key=?').get(snapshotKey)).value);
+ snapshot.villa.photo_url=approvedPhoto;
+ // The draft URL appearing elsewhere in the snapshot does not make it a published cover.
+ snapshot.media.push({url:draftPhoto});
+ await f.db.prepare('UPDATE system_settings SET value=? WHERE key=?').run(JSON.stringify(snapshot).replaceAll('/','\\/'),snapshotKey);
+ await f.db.prepare('UPDATE villas SET photo_url=? WHERE id=?').run(draftPhoto,villa.id);
+ const order=await activate(f,villa);
+ async function getCover(path,headers={}){
+  const r=await fetch(f.base+path,{headers});
+  await r.arrayBuffer();
+  return r;
+ }
+ const response=await getCover(approvedPhoto);
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('cache-control'),'private, no-store');
+ assert.equal((await getCover(draftPhoto)).status,404);
+ assert.equal((await getCover(draftPhoto,{Cookie:f.sessions.foreign.cookie})).status,404);
+ assert.equal((await getCover(draftPhoto,{Cookie:f.sessions.merchant.cookie})).status,200);
+ const entitlement=await grant(f,order);
+ f.advance(Date.parse(entitlement.endsAt)-f.now());
+ assert.equal((await getCover(approvedPhoto)).status,404);
+});
+
 test('Listing four legacy villas in one batch uses no more reads than listing one', async t => {
  const f=await fixture();
  t.after(f.close);
@@ -57,6 +92,10 @@ test('Directory filters the approved snapshot and validates the selected order o
  const v=f.villas[1];
  const approved=await activate(f,v);
  await f.db.prepare('UPDATE villas SET province=? WHERE id=?').run('เชียงใหม่',v.id);
+ const snapshotKey='villa_approved:'+v.id;
+ const current=await f.db.prepare('SELECT value FROM system_settings WHERE key=?').get(snapshotKey);
+ const escapedProvince=[...v.province].map(c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')).join('');
+ await f.db.prepare('UPDATE system_settings SET value=? WHERE key=?').run(current.value.replaceAll(v.province,escapedProvince),snapshotKey);
  const query=province=>'/public/villas?province='+encodeURIComponent(province);
  assert((await f.expect(query(v.province))).villas.some(item=>item.id===v.id));
  assert(!(await f.expect(query('เชียงใหม่'))).villas.some(item=>item.id===v.id));

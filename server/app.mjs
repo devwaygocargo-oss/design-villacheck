@@ -59,7 +59,8 @@ import {initialGrantForReview,membershipNotices} from './membership-lifecycle.mj
 import {verifyProductionDemoGate} from './production-demo-gate.mjs'
 import {productionRequestAllowed,phase1PackageDisplay} from "./production-runtime.mjs"
 import {isDemoVilla} from "./demo-villa-visibility.mjs"
-import {resolvePublicQr,publicRevision,rememberQr,publishedVillaBatches} from "./public-revision.mjs"
+import {resolvePublicQr,publicRevision,rememberQr,readPublicDirectoryBatches} from "./public-revision.mjs"
+import {readCoverCandidates} from "./public-villa-candidates.ts"
 import {savePackagePromotion} from "./package-promotions.mjs"
 import {paymentAccess,requireManualPayment,requireNewPayment} from "./payment-access.mjs"
 import {beginPasswordRegistration,finishPasswordRegistration} from "./password-registration.mjs"
@@ -668,7 +669,7 @@ export function createApp(db, config, transport) {
       if(req.method==='GET'&&publicPhoto){
         const photo=await db.prepare("SELECT d.mime,d.bytes,d.owner_id FROM documents d WHERE d.id=? AND d.name='villa-photo' AND NOT EXISTS(SELECT 1 FROM villas v WHERE v.document_id=d.id) AND NOT EXISTS(SELECT 1 FROM system_settings p WHERE p.key='private_document:'||d.id)").get(publicPhoto[1])
         if(!photo||!['image/jpeg','image/png'].includes(photo.mime))fail(404,'ไม่พบรูป Villa')
-        const villas=await db.prepare("SELECT * FROM villas WHERE owner_id=?").all(photo.owner_id)
+        const villas=config.publicPublicationDisabled ? [] : await readCoverCandidates(db,photo.owner_id,path,config.phase2Enabled===true)
         const published=await Promise.all(villas.map(v=>publicRevision(db,v,undefined,membershipTrustOptions)))
         if(config.publicPublicationDisabled||!(await Promise.all(published.filter(v=>v?.status==='approved'&&v.photo_url===path).map(v=>trustDto(db,v)))).some(v=>(v.publicQrStatus||v.qrStatus)==='ACTIVE')){
           const viewer=await session(req).catch(error=>{if(error.status===401)return null;throw error})
@@ -980,9 +981,8 @@ export function createApp(db, config, transport) {
         const province=(url.searchParams.get("province")||"").trim();
         if(province.length>100||/[\x00-\x1f]/.test(province))fail(400,"จังหวัดไม่ถูกต้อง");
         const villas=[];
-        for await(const published of publishedVillaBatches(db,membershipTrustOptions,limit??100)){
+        for await(const {villas:published,trustContext:context} of readPublicDirectoryBatches(db,membershipTrustOptions,{initialSize:limit??100,province})){
           const rows=published.filter(v=>!province||v.province===province);
-          const context=await loadTrustContext(db,rows);
           const batch=await Promise.all(rows.map(async v=>({
               id: v.id,
               isDemo: isDemoVilla(v),

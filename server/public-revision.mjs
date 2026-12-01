@@ -1,7 +1,8 @@
 import {paidQrVisibility,batchPaidQrVisibility} from './phase2-paid-qr-visibility.mjs';
 import {readEnvironmentGrants} from './phase2-grants.mjs';
 import {requirePhase2,requirePhase2Database} from './phase2-policy.mjs';
-import {selectByIds} from './villa-read-context.mjs';
+import {readVillaCandidates} from './public-villa-candidates.ts';
+import {loadTrustContext,selectByIds} from './villa-read-context.mjs';
 import {archivedVilla} from './villa-archive.mjs';
 import {publicCover} from './cover-review.mjs';
 import {demoVillaVisibilityKey,demoVillasVisibleValue,isDemoVilla,isAllocatedTestListing,isProductionCleanupTestListing} from "./demo-villa-visibility.mjs"
@@ -47,25 +48,39 @@ export async function publishedVillas(db,options){
 
 // Seek by the same two fields used for display. Hidden rows never consume the caller's result limit.
 export async function* publishedVillaBatches(db,options,initialSize=100){
+ for await(const batch of readPublicDirectoryBatches(db,options,{initialSize,includeTrust:false}))yield batch.villas;
+}
+
+async function loadPublicationRows(db,villas,phase2){
+ const [settings,subscriptions]=await Promise.all([
+  selectByIds(db,'SELECT key,value FROM system_settings WHERE key',villas.flatMap(v=>['villa_archive:'+v.id,'villa_approved:'+v.id])),
+  phase2 ? selectByIds(db,'SELECT owner_id,expires,lifecycle FROM subscriptions WHERE owner_id',villas.map(v=>v.owner_id)) : [],
+ ]);
+ return {settings:new Map(settings.map(row=>[row.key,row])),subscriptions:new Map(subscriptions.map(row=>[row.owner_id,row]))};
+}
+
+export async function* readPublicDirectoryBatches(db,options,{initialSize=100,province='',includeTrust=true}={}){
  const config=options?.phase2Config;
- let cursor,grantsByOwner;
+ let cursor,grantsByOwner,planCache;
  let batchSize=initialSize;
  const demoFlag=await db.prepare('SELECT value FROM system_settings WHERE key=?').get(demoVillaVisibilityKey);
  const showDemo=demoVillasVisibleValue(demoFlag);
  while(true){
-  const filter=cursor?' AND (created,id) < (?,?)':'';
-  const params=cursor?[cursor.created,cursor.id,batchSize]:[batchSize];
-  const current=await db.prepare("SELECT * FROM villas WHERE status='approved' AND qr IS NOT NULL"+filter+" ORDER BY created DESC,id DESC LIMIT ?").all(...params);
+  const current=await readVillaCandidates(db,{
+   cursor,limit:batchSize,province,phase2:config?.phase2Enabled===true,
+  });
   if(!current.length)return;
-  const ids=current.map(v=>v.id);
-  const [settings,blocked]=await Promise.all([
-   selectByIds(db,'SELECT key,value FROM system_settings WHERE key',ids.flatMap(id=>['villa_approved:'+id,'villa_archive:'+id])),
-   selectByIds(db,"SELECT DISTINCT villa_id FROM invoices WHERE status='paid' AND payment_status='FAILED' AND villa_id",ids)
+  const [trustContext,blocked]=await Promise.all([
+   includeTrust ? loadTrustContext(db,current,{directory:true,planCache}) : loadPublicationRows(db,current,config?.phase2Enabled),
+   selectByIds(db,"SELECT DISTINCT villa_id FROM invoices WHERE status='paid' AND payment_status='FAILED' AND villa_id",current.map(v=>v.id)),
   ]);
-  const context={archived:new Set(),snapshots:new Map(),holds:new Set(blocked.map(row=>row.villa_id))};
-  for(const {key,value} of settings){
-   if(key.startsWith('villa_approved:'))context.snapshots.set(key.slice('villa_approved:'.length),JSON.parse(value));
-   else if(JSON.parse(value).state==='ARCHIVED')context.archived.add(key.slice('villa_archive:'.length));
+  planCache=trustContext.plans;
+  const context={archived:new Set(),holds:new Set(blocked.map(row=>row.villa_id)),snapshots:new Map()};
+  for(const v of current){
+   const archive=trustContext.settings.get('villa_archive:'+v.id);
+   if(archive && JSON.parse(archive.value).state==='ARCHIVED')context.archived.add(v.id);
+   const snapshot=trustContext.settings.get('villa_approved:'+v.id);
+   if(snapshot)context.snapshots.set(v.id,JSON.parse(snapshot.value));
   }
   if(config?.phase2Enabled){
    if(!grantsByOwner){
@@ -73,11 +88,11 @@ export async function* publishedVillaBatches(db,options,initialSize=100){
     requirePhase2Database(db,config);
     grantsByOwner=Map.groupBy(await readEnvironmentGrants(db),grant=>grant.userId);
    }
-   const subscriptions=await selectByIds(db,'SELECT owner_id,expires,lifecycle FROM subscriptions WHERE owner_id',current.map(v=>v.owner_id));
-   context.visibility=await batchPaidQrVisibility(db,current,config,grantsByOwner,new Map(subscriptions.map(row=>[row.owner_id,row])));
+   context.visibility=await batchPaidQrVisibility(db,current,config,grantsByOwner,trustContext.subscriptions);
   }
   const projected=await Promise.all(current.map(v=>publicRevision(db,v,context,options)));
-  yield projected.filter(v=>v?.status==='approved' && (showDemo || !isDemoVilla(v)) && !isAllocatedTestListing(v));
+  const villas=projected.filter(v=>v?.status==='approved' && (showDemo || !isDemoVilla(v)) && !isAllocatedTestListing(v));
+  yield {villas,trustContext};
   if(current.length<batchSize)return;
   cursor=current.at(-1);
   batchSize=Math.min(batchSize*2,100);
