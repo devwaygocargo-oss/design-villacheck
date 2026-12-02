@@ -47,7 +47,7 @@ async function startBuiltApp(t) {
   assert.fail('Candidate did not start on loopback\n' + (error || log));
 }
 
-async function publicMocks(context, origin, cmsGate, {villas = [], home = cmsDefaults.home, navigation = cmsDefaults.navigation, siteName = cmsName, articles = cmsDefaults.articles} = {}) {
+async function publicMocks(context, origin, cmsGate, {villas = [], home = cmsDefaults.home, navigation = cmsDefaults.navigation, siteName = cmsName, articles = cmsDefaults.articles, presentation = cmsDefaults.presentation} = {}) {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort('blockedbyclient');
@@ -57,7 +57,7 @@ async function publicMocks(context, origin, cmsGate, {villas = [], home = cmsDef
         await cmsGate;
         return route.fulfill({json: {
           revision: 1,
-          content: {...cmsDefaults, home, navigation, articles, site: {...cmsDefaults.site, name: siteName, description: 'Alternate CMS description'}},
+          content: {...cmsDefaults, home, navigation, articles, presentation, site: {...cmsDefaults.site, name: siteName, description: 'Alternate CMS description'}},
         }});
       case '/api/public/villas': return route.fulfill({json: {villas}});
       case '/api/public/advertisements': return route.fulfill({json: {advertisements: []}});
@@ -66,6 +66,71 @@ async function publicMocks(context, origin, cmsGate, {villas = [], home = cmsDef
     }
   });
 }
+
+test('signup uses the OTP button style and public menus work from canonical and standalone pages', {timeout: 60000}, async t => {
+  const origin = await startBuiltApp(t);
+  const browser = await chromium.launch({channel: 'chrome', headless: true});
+  t.after(() => browser.close());
+  const context = await browser.newContext({viewport: {width: 1440, height: 960}});
+  t.after(() => context.close());
+  await publicMocks(context, origin, Promise.resolve(), {siteName:'VillaCheck'});
+  await context.route('**/api/config', route => route.fulfill({json: {otp:{email:true,sms:false}}}));
+  let requests=0;
+  let allowDelivery;
+  const delivery=new Promise(resolve => {allowDelivery=resolve;});
+  t.after(() => allowDelivery());
+  await context.route('**/api/auth/register-user', async route => {
+    requests++;
+    assert.equal(route.request().method(), 'POST');
+    assert.equal(route.request().postDataJSON().email, 'guest@synthetic.invalid');
+    await delivery;
+    await route.fulfill({json: {verificationRequired:true,challengeId:'fixture-registration',expiresAt:new Date(Date.now()+300000).toISOString(),resendAfter:60}});
+  });
+  await context.route('**/api/auth/otp/status?*', route => route.fulfill({json: {state:'READY'}}));
+  const page=await context.newPage();
+  const menu=page.locator('header.public-editorial-header #public-menu');
+  await page.goto(origin+home);
+  await menu.locator('button').first().waitFor();
+  const labels=await menu.locator('button').allTextContents();
+  await page.goto(origin+'/#page=user-registration');
+  const send=page.locator('.password-signup').getByRole('button',{name:'ส่งรหัสยืนยัน',exact:true});
+  const otp=page.locator('.registration-other-methods').getByRole('button',{name:'รับรหัส OTP',exact:true});
+  await otp.waitFor();
+  const appearance=button => button.evaluate(element => {
+    const css=getComputedStyle(element);
+    return {height:css.height,borderRadius:css.borderRadius,background:css.backgroundColor,fontWeight:css.fontWeight};
+  });
+  assert.deepEqual(await appearance(send), await appearance(otp), 'Signup and OTP calls to action share the same style');
+  const signup=page.locator('.password-signup');
+  await signup.locator('input[name="name"]').fill('Synthetic Test');
+  await signup.locator('input[name="email"]').fill('guest@synthetic.invalid');
+  await signup.locator('input[name="password"]').fill('Synthetic123A');
+  await send.click();
+  const processing=signup.getByRole('button',{name:'กำลังดำเนินการ…'});
+  await processing.waitFor();
+  assert.equal(await processing.isDisabled(),true);
+  allowDelivery();
+  await signup.locator('input[autocomplete="one-time-code"]').waitFor();
+  assert.equal(await signup.getByRole('button',{name:'ยืนยันและสร้างบัญชี'}).getAttribute('class'),'login-submit');
+  assert.equal(requests,1);
+  assert.deepEqual(await menu.locator('button').allTextContents(),labels);
+
+  await page.goto(origin+'/search');
+  await menu.getByRole('button',{name:'ติดต่อเรา',exact:true}).click();
+  await page.waitForURL(url=>url.pathname==='/'&&url.hash==='#page=contact');
+  assert.equal(await menu.getByRole('button',{name:'ติดต่อเรา',exact:true}).getAttribute('aria-current'),'page');
+  await page.goto(origin+'/data-deletion.html');
+  await page.getByRole('heading',{name:'คำแนะนำการลบข้อมูลผู้ใช้ VillaCheck'}).waitFor();
+  assert.deepEqual(await menu.locator('button').allTextContents(),labels);
+  assert.equal(await page.title(),'คำแนะนำการลบข้อมูล | VillaCheck');
+  await page.setViewportSize({width:390,height:844});
+  const toggle=page.locator('header.public-editorial-header .mobile-menu-button');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  await page.keyboard.press('Escape');
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  assert.equal(await toggle.evaluate(node=>node===document.activeElement),true);
+});
 
 async function assertHomeMetadata(page, step) {
   const actual = await page.evaluate(() => {
@@ -182,14 +247,16 @@ test('homepage uses each published property once and only offers provinces with 
   const origin = await startBuiltApp(t);
   const browser = await chromium.launch({channel: 'chrome', headless: true});
   t.after(() => browser.close());
-  const context = await browser.newContext();
-  const row = {qrStatus: 'ACTIVE', nameEn: '', photoUrl: '', isDemo: false};
+  const context = await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  const row = {qrStatus:'ACTIVE',nameEn:'',photoUrl:'',isDemo:false,guestCapacity:8,bedrooms:2,bathrooms:3,
+    trustSummary:{qr:{status:'VERIFIED'},owner:{status:'NO_DATA'},bank:{status:'REGISTERED'}}};
   const villas = [
     {...row, id: 'one', qr: 'VC-one', name: 'บ้านหนึ่ง', province: 'จันทบุรี'},
     {...row, id: 'two', qr: 'VC-two', name: 'บ้านสอง', province: 'เชียงราย'},
     {...row, id: 'demo', qr: 'VC-demo', name: 'บ้านตัวอย่าง', province: 'ภูเก็ต', isDemo: true},
+    ...[4,5,6].map(id=>({...row,id:String(id),qr:'VC-'+id,name:'ที่พัก '+id,province:'เชียงราย'})),
   ];
-  await publicMocks(context, origin, Promise.resolve(), {villas, siteName:'VillaCheck'});
+  await publicMocks(context, origin, Promise.resolve(), {villas, siteName:'VillaCheck',presentation:{...cmsDefaults.presentation,showcaseLimit:8}});
   const page = await context.newPage();
   const reads = [];
   page.on('request', request => {
@@ -214,25 +281,32 @@ test('homepage uses each published property once and only offers provinces with 
   assert.equal(await logo.getAttribute('src'), '/brand/villacheck-horizontal.png');
   await page.waitForFunction(() => getComputedStyle(document.querySelector('header.home-hero-header')).backgroundColor
     !== 'rgba(0, 0, 0, 0)');
+  await page.locator('.home-frame-count[aria-label="ที่พัก 1–5 จาก 6"]').waitFor();
+  assert.equal(await featured.count(),6);
+  assert.equal(await featured.first().locator('.home-property-facts dd').allTextContents().then(values=>values.join(',')),'8 คน,2 ห้อง,3 ห้อง');
+  assert.deepEqual(await featured.first().locator('.property-trust li').evaluateAll(rows=>rows.map(r=>r.dataset.state)),['VERIFIED','NO_DATA','REGISTERED']);
   const arrowPositions = await page.locator('.home-showcase-cards').evaluate(cards => {
     const bounds = cards.getBoundingClientRect();
+    const track = cards.querySelector('.home-property-track').getBoundingClientRect();
     return [...cards.querySelectorAll('.home-slide-arrow')].map((button, index) => {
       const r = button.getBoundingClientRect();
-      return {width:r.width,height:r.height,edge:index===0?r.left-bounds.left:bounds.right-r.right,center:r.y+r.height/2-bounds.y-bounds.height/2};
+      return {width:r.width,height:r.height,space:index===0?track.left-r.right:r.left-track.right,center:r.y+r.height/2-bounds.y-bounds.height/2};
     });
   });
   assert.equal(arrowPositions.length,2);
   for (const r of arrowPositions) {
-    assert.ok(r.width>=44 && r.height>=44 && r.edge>=4 && r.edge<=14 && Math.abs(r.center)<1,
-      'Carousel controls sit on the center line just inside the card edges');
+    assert.ok(r.width>=44 && r.height>=44 && r.space>=4 && r.space<=14 && Math.abs(r.center)<1,
+      'Carousel controls sit on the center line outside the cards');
   }
   const provinceLinks = page.getByRole('navigation', {name: 'ค้นหาตามจังหวัด'}).getByRole('link');
   assert.deepEqual(await provinceLinks.allTextContents(), ['จันทบุรี', 'เชียงราย']);
-  for (const name of ['บ้านสอง', 'บ้านตัวอย่าง', 'บ้านหนึ่ง']) {
-    await page.getByRole('button', {name: 'ที่พักถัดไป'}).click();
-    await featured.getByText(name).waitFor();
-    assert.equal(await page.getByRole('main').getByRole('link', {name: new RegExp(name)}).count(), 1);
-  }
+  const next = page.getByRole('button', {name: 'ที่พักถัดไป'});
+  await next.click();
+  await page.locator('.home-frame-count[aria-label="ที่พัก 2–6 จาก 6"]').waitFor();
+  await next.click();
+  await page.locator('.home-frame-count[aria-label="ที่พัก 1–5 จาก 6"]').waitFor();
+  for (const name of ['บ้านสอง', 'บ้านตัวอย่าง', 'บ้านหนึ่ง'])
+    assert.equal(await page.getByRole('main').getByRole('link', {name:new RegExp(name)}).count(),1);
   assert.ok(reads.length > 0 && reads.every(url => url.searchParams.has('limit')), 'The complete sample supplies the province links');
   await provinceLinks.first().click();
   await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('province') === 'จันทบุรี');
@@ -297,29 +371,34 @@ test('photo banner waits for the cover, respects motion preferences and leaves t
   const input = page.getByRole('searchbox');
   await original.waitFor();
   await page.locator('.home-scene').scrollIntoViewIfNeeded();
-  await page.locator('.home-record[aria-live="off"]').waitFor();
+  const showing = (n) => page.locator(`.home-frame-count[aria-label="ที่พัก ${n} จาก 2"]`);
+  await page.locator('.home-frame-count[aria-live="off"]').waitFor();
   await page.clock.fastForward(16000);
-  assert.deepEqual(photos, [villas[0].photoUrl], 'a slow first cover is the only photo requested');
+  assert.ok(photos.includes(villas[0].photoUrl));
+  assert.ok(await showing(1).isVisible(), 'The current slide waits for the slow cover');
   const before = await input.boundingBox();
   allowFirst();
-  await page.locator('.home-scene[data-cover="true"]').waitFor();
+  await page.waitForFunction(source => [...document.querySelectorAll('.home-property-card img')].some(img=>img.getAttribute('src')===source&&img.naturalWidth>0),villas[0].photoUrl);
   await page.clock.fastForward(8100);
   await second.waitFor();
+  await showing(2).waitFor();
   assert.deepEqual(await input.boundingBox(), before);
 
   await input.fill('search kept in place');
   await page.clock.fastForward(18000);
-  assert.ok(await second.isVisible());
+  assert.ok(await showing(2).isVisible());
   assert.equal(await input.inputValue(), 'search kept in place');
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.locator('.home-gallery-controls button[aria-label="หยุดสไลด์ที่พัก"]').waitFor({state:'detached'});
   await page.locator('.home-scene').focus();
   await page.keyboard.press('Home');
   await original.waitFor();
+  await showing(1).waitFor();
   await page.clock.fastForward(18000);
-  assert.ok(await original.isVisible());
+  assert.ok(await showing(1).isVisible());
   await page.keyboard.press('ArrowLeft');
   await second.waitFor();
+  await showing(2).waitFor();
   assert.equal(await input.inputValue(), 'search kept in place');
 
   await page.setViewportSize({width:320, height:568});
@@ -335,6 +414,7 @@ test('photo banner waits for the cover, respects motion preferences and leaves t
   assert.ok(compact.y + compact.height <= 568, 'The English lookup fits on a short phone');
   await page.getByRole('button', {name:'Next property'}).click();
   await page.locator('.home-property-card').getByRole('heading',{name:villas[0].nameEn}).waitFor();
+  await page.locator('.home-frame-count[aria-label="Properties 1 of 2"]').waitFor();
   await page.evaluate(() => window.scrollTo(0, 0));
   assert.deepEqual(await input.boundingBox(), compact, 'Different caption lengths cannot move the English lookup');
 });

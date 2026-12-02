@@ -159,7 +159,7 @@ export function CmsHomeLayout({ children }: { children: React.ReactNode }) {
     </>
   )
 }
-export function CmsProvider({ children }: { children: React.ReactNode }) {
+export function CmsProvider({ children, manageMetadata = true }: { children: React.ReactNode; manageMetadata?: boolean }) {
   const [content, setContent] = useState(defaultContent)
   const revision = useRef(-1),carouselVersion=useRef(-1)
   useEffect(() => {
@@ -187,6 +187,7 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
     return()=>{active=false;clearInterval(timer);window.removeEventListener("cms-published",refresh);window.removeEventListener("storage",stored);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",visible)}
   }, [])
   useEffect(() => {
+    if (!manageMetadata) return
     const update = () => {
       const params = new URLSearchParams(window.location.hash.slice(1)),
         page = params.get("page"),
@@ -223,7 +224,7 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("popstate", update)
       window.removeEventListener("app-navigation", update)
     }
-  }, [content])
+  }, [content, manageMetadata])
   return <Context.Provider value={content}>{children}</Context.Provider>
 }
 export function CmsBlocks({ blocks }: { blocks: CmsBlock[] }) {

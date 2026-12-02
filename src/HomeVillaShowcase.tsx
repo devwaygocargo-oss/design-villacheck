@@ -1,9 +1,10 @@
-import {useCallback, useEffect, useRef, useState, type RefObject} from "react";
+import {useCallback, useEffect, useId, useRef, useState, type RefObject} from "react";
 import {provinceName} from "../server/thai-provinces.mjs";
 import {carouselIntervalMs} from "../server/carousel-timing.mjs";
 import Icon from "./Icon";
 import {propertyName} from "./propertyNames";
-import type {PublicDirectoryVilla} from "./propertyFacts";
+import {propertyCount, type PublicDirectoryVilla} from "./propertyFacts";
+import PropertyTrust from "./PropertyTrust";
 import {publicVillaHref} from "./qrReference";
 import {useUiLanguage} from "./uiLanguage";
 
@@ -19,16 +20,43 @@ function coverSource(villa: PublicDirectoryVilla) {
   return !villa.isDemo && !villa.demoImage && /^\/api\/public\/(?:villa-photo|property-media-file)\/[a-f\d-]{36}$/i.test(villa.photoUrl) ? villa.photoUrl : "";
 }
 
-type PhotoFormat = "portrait" | "landscape" | "failed";
-type UpdatePhoto = (key: string, format?: PhotoFormat) => void;
+function PropertyCard({villa, onCoverSettled}: {villa: PublicDirectoryVilla; onCoverSettled: (source: string) => void}) {
+  const {locale} = useUiLanguage();
+  const en = locale === "en";
+  const name = propertyName(villa, locale);
+  const cover = coverSource(villa);
+  const [brokenCover, setBrokenCover] = useState("");
+  const hasCover = cover && brokenCover !== cover;
+  const updated = villa.updated ? new Date(villa.updated) : null;
+  const hasUpdated = Boolean(updated && Number.isFinite(updated.getTime()));
 
-function PhotoLayer({src, photoKey, format, active, update}: {src: string; photoKey: string; format?: PhotoFormat; active: boolean; update: UpdatePhoto}) {
-  useEffect(() => () => update(photoKey), [photoKey, update]);
-  if (!src || format === "failed") return null;
-  return <img className={`home-slide-photo${active && format ? " is-active" : ""}`} data-format={format}
-    src={src} alt="" width={1440} height={780} loading="lazy" fetchPriority={active ? "auto" : "low"}
-    onLoad={event => {const img = event.currentTarget; update(photoKey, img.naturalWidth < img.naturalHeight ? "portrait" : "landscape");}}
-    onError={() => update(photoKey, "failed")}/>;
+  return <li className="home-property-item">
+    <a className="home-property-card" href={publicVillaHref(villa.qr, villa.nameEn || villa.name)}
+      aria-label={en ? `View ${name}` : `ดูที่พัก ${name}`}>
+      <div className="home-property-photo">
+        {hasCover
+          ? <img src={cover} alt="" width={400} height={288} loading="lazy" decoding="async"
+              onLoad={() => onCoverSettled(cover)} onError={() => {setBrokenCover(cover); onCoverSettled(cover);}}/>
+          : <div className="home-photo-placeholder"><Icon name="home" size={28}/><span>{en ? "No public photo" : "ยังไม่มีภาพเผยแพร่"}</span></div>}
+        {villa.isDemo && <span className="home-card-demo">{en ? "Demo" : "ข้อมูลสาธิต"}</span>}
+      </div>
+      <div className="home-property-body">
+        <h3>{name}</h3>
+        <p className="home-property-place"><Icon name="pin" size={15}/>{villa.province ? provinceName(villa.province, locale) : (en ? "Province not specified" : "ไม่ระบุจังหวัด")}</p>
+        <dl className="home-property-facts">
+          <div><dt>{en ? "Guests" : "ผู้เข้าพัก"}</dt><dd>{propertyCount(villa.guestCapacity, "guests", locale)}</dd></div>
+          <div><dt>{en ? "Bedrooms" : "ห้องนอน"}</dt><dd>{propertyCount(villa.bedrooms, "rooms", locale)}</dd></div>
+          <div><dt>{en ? "Bathrooms" : "ห้องน้ำ"}</dt><dd>{propertyCount(villa.bathrooms, "rooms", locale)}</dd></div>
+        </dl>
+        {!villa.isDemo && <PropertyTrust compact summary={villa.trustSummary}/>}
+        <div className="home-property-card-foot">
+          {hasUpdated && <time dateTime={villa.updated!}>{en ? "Updated" : "อัปเดต"} {updated!.toLocaleDateString(en ? "en-GB" : "th-TH",
+            {timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "2-digit"})}</time>}
+          <span>{en ? "View property" : "ดูที่พัก"}<Icon name="arrow-up-right" size={15}/></span>
+        </div>
+      </div>
+    </a>
+  </li>;
 }
 
 function usePlaybackEnvironment(stage: RefObject<HTMLElement | null>, enabled: boolean) {
@@ -39,7 +67,7 @@ function usePlaybackEnvironment(stage: RefObject<HTMLElement | null>, enabled: b
     let inView = !("IntersectionObserver" in window);
     const sync = () => setEnvironment({visible: inView && !document.hidden, reduced: motion.matches});
     const observer = "IntersectionObserver" in window ? new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting && entry.intersectionRatio > 0;
+      inView = entry.isIntersecting;
       sync();
     }) : null;
     observer?.observe(stage.current);
@@ -51,152 +79,110 @@ function usePlaybackEnvironment(stage: RefObject<HTMLElement | null>, enabled: b
   return environment;
 }
 
-function cardSummary(villa: PublicDirectoryVilla, en: boolean) {
-  if (villa.isDemo) return en ? "Demo property" : "ข้อมูลสาธิต";
-  const summary = villa.trustSummary;
-  if (!summary) return en ? "View verification details" : "เปิดดูผลตรวจของที่พัก";
-  const bank = summary.bank?.status;
-  const accountLabel = bank === "VERIFIED" ? (en ? "Account verified" : "บัญชียืนยันแล้ว")
-    : bank === "REGISTERED" || bank === "PENDING" ? (en ? "Account awaiting verification" : "บัญชีรอยืนยัน")
-    : bank === "INACTIVE" ? (en ? "Account inactive" : "บัญชีใช้ไม่ได้")
-    : (en ? "No account evidence" : "ยังไม่มีข้อมูลบัญชี");
-  return summary.qr?.status === "VERIFIED" ? (en ? "QR active" : "QR ใช้งานได้") + " · " + accountLabel : accountLabel;
-}
-
-function PropertyCaption({villa, locale, active}: {
-  villa: PublicDirectoryVilla; locale: "th" | "en"; active: boolean;
-}) {
-  const en = locale === "en";
-  const detail = <>
-    {villa.province && <span className="home-property-place"><Icon name="pin" size={14}/>{provinceName(villa.province, locale)}</span>}
-    <div className="home-property-caption"><h3>{propertyName(villa, locale)}</h3><span>{cardSummary(villa, en)}</span></div>
-  </>;
-  return <div className="home-caption-frame" aria-hidden={active ? undefined : true}>
-    {active ? <a className="home-property-card" href={publicVillaHref(villa.qr, villa.nameEn || villa.name)}>{detail}
-      <span className="home-property-link-icon"><Icon name="arrow-up-right" size={17}/></span>
-      <span className="home-sr-only">{en ? "Open property profile" : "เปิดโปรไฟล์ที่พัก"}</span></a> : detail}
-  </div>;
+function trackStep(track: HTMLUListElement) {
+  const card = track.firstElementChild;
+  return card ? card.getBoundingClientRect().width + (parseFloat(getComputedStyle(track).columnGap) || 0) : 0;
 }
 
 export default function HomeVillaShowcase({villas, status, onRetry, interval, usingLookup}: Props) {
   const {locale} = useUiLanguage();
   const en = locale === "en";
   const count = villas.length;
-  const multiple = count > 1;
+  const titleId = useId();
+  const trackId = useId();
   const stage = useRef<HTMLElement>(null);
-  const touch = useRef<{x: number; y: number} | null>(null);
-  const suppressTapUntil = useRef(0);
-  const [frame, setFrame] = useState({id: "", previous: ""});
-  const [preparedFor, setPreparedFor] = useState("");
-  const [formats, setFormats] = useState<Record<string, PhotoFormat>>({});
+  const track = useRef<HTMLUListElement>(null);
+  const [range, setRange] = useState({first: 0, last: 0, visible: 1});
+  const [settled, setSettled] = useState<Set<string>>(() => new Set());
   const [intent, setIntent] = useState<"auto" | "paused" | "playing">("auto");
   const [hovered, setHovered] = useState(false);
-  const {visible, reduced} = usePlaybackEnvironment(stage, multiple);
-  const index = Math.max(0, villas.findIndex(item => item.id === frame.id));
-  const villa = count ? villas[index] : undefined;
-  const id = villa?.id ?? "";
-  const next = multiple ? villas[(index + 1) % count] : undefined;
-  const nextId = next?.id ?? "";
-  const nextSrc = next ? coverSource(next) : "";
-  const src = villa ? coverSource(villa) : "";
-  const activeFormat = formats[id + src];
-  const ready = !src || activeFormat !== undefined;
-  const hasPhoto = Boolean(src && activeFormat && activeFormat !== "failed");
-  const updatePhoto = useCallback<UpdatePhoto>((key, format) => setFormats(previous => {
-    if (previous[key] === format) return previous;
-    const next = {...previous};
-    if (format) next[key] = format;
-    else delete next[key];
-    return next;
-  }), []);
-  const rotating = multiple && visible && !reduced && !usingLookup && intent !== "paused" && (!hovered || intent === "playing");
-  const hold = Math.max(8000, carouselIntervalMs(interval));
+  const scrollable = range.last > 0;
+  const {visible, reduced} = usePlaybackEnvironment(stage, scrollable);
+
+  const readRange = useCallback(() => {
+    const rail = track.current;
+    if (!rail) return;
+    const step = trackStep(rail);
+    if (!step) return;
+    const last = Math.max(0, Math.round((rail.scrollWidth - rail.clientWidth) / step));
+    const first = Math.min(last, Math.max(0, Math.round(rail.scrollLeft / step)));
+    const fits = Math.max(1, Math.round(rail.clientWidth / step));
+    setRange(current => current.first === first && current.last === last && current.visible === fits
+      ? current : {first, last, visible: fits});
+  }, []);
 
   useEffect(() => {
-    if (!rotating || !ready) return;
-    // Warm one adjacent cover near the change, after the first view has finished loading.
-    const prepare = window.setTimeout(() => setPreparedFor(id), hold - 2000);
-    const advance = window.setTimeout(() => {
-      if (!document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) setFrame({id: nextId, previous: id});
-    }, hold);
-    return () => {window.clearTimeout(prepare); window.clearTimeout(advance);};
-  }, [rotating, ready, hold, id, nextId]);
+    const rail = track.current;
+    if (!rail) return;
+    readRange();
+    const resize = "ResizeObserver" in window ? new ResizeObserver(readRange) : null;
+    resize?.observe(rail);
+    if (!resize) window.addEventListener("resize", readRange);
+    return () => {resize?.disconnect(); window.removeEventListener("resize", readRange);};
+  }, [count, readRange]);
 
+  const onCoverSettled = useCallback((source: string) => {
+    setSettled(current => current.has(source) ? current : new Set(current).add(source));
+  }, []);
+  const move = useCallback((position: number) => {
+    const rail = track.current;
+    if (!rail || !scrollable) return;
+    const index = position < 0 ? range.last : position > range.last ? 0 : position;
+    rail.scrollTo({left: index * trackStep(rail), behavior: reduced || index !== position ? "auto" : "smooth"});
+  }, [range.last, reduced, scrollable]);
   function select(position: number) {
-    if (!multiple) return;
     setIntent("paused");
-    const target = villas[(position + count) % count];
-    if (target.id !== id) setFrame({id: target.id, previous: id});
+    move(position);
   }
 
-  const registryLabel = en ? "Property registry" : "ที่พักในทะเบียน";
-  const photoMissing = !src || activeFormat === "failed";
-  const previousLabel = en ? "Previous property" : "ที่พักก่อนหน้า";
-  const nextLabel = en ? "Next property" : "ที่พักถัดไป";
-  return <section ref={stage} className="home-showcase home-scene" data-cover={hasPhoto}
-    aria-labelledby="home-registry-title" aria-roledescription={multiple ? (en ? "carousel" : "สไลด์") : undefined}
-    tabIndex={multiple ? 0 : undefined}
+  const nowShowing = villas.slice(range.first, range.first + range.visible);
+  const ready = nowShowing.every(villa => {
+    const source = coverSource(villa);
+    return !source || settled.has(source);
+  });
+  const rotating = scrollable && visible && !reduced && !usingLookup && intent !== "paused" && (!hovered || intent === "playing");
+  const hold = Math.max(8000, carouselIntervalMs(interval));
+  useEffect(() => {
+    if (!rotating || !ready) return;
+    const timer = window.setTimeout(() => {
+      if (!document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) move(range.first + 1);
+    }, hold);
+    return () => window.clearTimeout(timer);
+  }, [hold, move, range.first, ready, rotating]);
+
+  const label = en ? "Property registry" : "ที่พักในทะเบียน";
+  const to = Math.min(range.first + range.visible, count);
+  const position = range.first + 1 === to ? String(to) : `${range.first + 1}–${to}`;
+  return <section ref={stage} className="home-showcase home-scene"
+    aria-labelledby={titleId} aria-roledescription={scrollable ? (en ? "carousel" : "สไลด์ที่พัก") : undefined}
+    tabIndex={scrollable ? 0 : undefined}
     onPointerEnter={event => {if (event.pointerType === "mouse") setHovered(true);}}
     onPointerLeave={() => {setHovered(false); setIntent(value => value === "playing" ? "auto" : value);}}
-    onFocusCapture={event => {
-      // Route announcements focus the heading; tabbing to the slideshow or a control stops playback.
-      if ((event.target === event.currentTarget || event.target.matches("a, button")) && event.target.matches(":focus-visible")) setIntent("paused");
-    }}
+    onTouchStart={() => setIntent("paused")}
+    onFocusCapture={event => {if (event.target.matches(":focus-visible")) setIntent("paused");}}
     onKeyDown={event => {
-      if (!multiple || event.altKey || event.ctrlKey || event.metaKey) return;
-      const choices: Record<string, number> = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: count - 1};
-      const position = choices[event.key];
-      if (typeof position === "number") {event.preventDefault(); select(position);}
-    }}
-    onTouchStart={event => {const first = event.touches[0]; touch.current = event.touches.length === 1 ? {x: first.clientX, y: first.clientY} : null;}}
-    onTouchCancel={() => {touch.current = null;}}
-    onTouchEnd={event => {
-      const start = touch.current; touch.current = null;
-      if (!multiple || !start || !event.changedTouches.length) return;
-      const dx = event.changedTouches[0].clientX - start.x, dy = event.changedTouches[0].clientY - start.y;
-      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.25) {suppressTapUntil.current = Date.now() + 400; select(index + (dx < 0 ? 1 : -1));}
-    }}
-    onClickCapture={event => {if (event.detail > 0 && Date.now() < suppressTapUntil.current) {event.preventDefault(); event.stopPropagation();}}}>
-    <div className="home-section-heading"><h2 id="home-registry-title">{registryLabel}</h2>
-      {multiple && <div className="home-gallery-controls" role="group" aria-label={en ? "Slideshow playback" : "การเล่นสไลด์ที่พัก"}>
-        <span className="home-frame-count" aria-label={en ? `Property ${index + 1} of ${count}` : `ที่พัก ${index + 1} จาก ${count}`}>{index + 1}<i>/</i>{count}
-          {rotating && ready && <span key={id} className="home-frame-timer" aria-hidden="true" style={{animationDuration: hold + "ms"}}/>}
-        </span>
+      if (!scrollable || event.altKey || event.ctrlKey || event.metaKey) return;
+      const choices: Record<string, number> = {ArrowLeft: range.first - 1, ArrowRight: range.first + 1, Home: 0, End: range.last};
+      const next = choices[event.key];
+      if (typeof next === "number") {event.preventDefault(); select(next);}
+    }}>
+    <div className="home-section-heading"><h2 id={titleId}>{label}</h2>
+      {scrollable && <div className="home-gallery-controls">
+        <span className="home-frame-count" aria-live={rotating ? "off" : "polite"} aria-atomic="true"
+          aria-label={en ? `Properties ${position} of ${count}` : `ที่พัก ${position} จาก ${count}`}>{position}<i>/</i>{count}</span>
         {!reduced && <button type="button" aria-label={intent === "paused" ? (en ? "Play property slideshow" : "เล่นสไลด์ที่พัก") : (en ? "Pause property slideshow" : "หยุดสไลด์ที่พัก")}
           onClick={() => setIntent(value => value === "paused" ? "playing" : "paused")}><Icon name={intent === "paused" ? "play" : "pause"} size={16}/></button>}
       </div>}
     </div>
-    {villa ? <div className={`home-showcase-cards${next ? " has-preview" : ""}`}>
-      <article className="home-featured-card">
-        <div className="home-property-photo">
-          {photoMissing && <div className="home-photo-placeholder"><Icon name="home" size={36}/><span>{src
-            ? (en ? "Photo could not be loaded" : "โหลดรูปที่พักไม่ได้") : (en ? "No public photo" : "ยังไม่มีภาพเผยแพร่")}</span></div>}
-          {villas.filter(item => item.id === id || item.id === frame.previous
-            || (preparedFor === id && item.id === nextId)).map(item => {
-              const source = coverSource(item), photoKey = item.id + source;
-              return <PhotoLayer key={photoKey} src={source} photoKey={photoKey} active={item.id === id} format={formats[photoKey]} update={updatePhoto}/>;
-            })}
-        </div>
-        <div className="home-record" aria-live={rotating ? "off" : "polite"} aria-atomic="true">
-          {villas.map(item => <PropertyCaption key={item.id} villa={item} locale={locale} active={item.id === id}/>)}
-        </div>
-      </article>
-      {next && <article className="home-preview-card">
-        <div className="home-preview-image" aria-hidden="true">
-          {nextSrc && ready && formats[nextId + nextSrc] !== "failed"
-            ? <img src={nextSrc} alt="" width={640} height={480} loading="lazy" fetchPriority="low"
-              onError={() => updatePhoto(nextId + nextSrc, "failed")}/>
-            : <Icon name="home" size={30}/>}
-        </div>
-        <div className="home-preview-copy">
-          <span className="home-property-place"><Icon name="pin" size={14}/>{provinceName(next.province, locale)}</span>
-          <h3>{propertyName(next, locale)}</h3>
-          <p>{cardSummary(next, en)}</p>
-        </div>
-      </article>}
-      {multiple && <>
-        <button className="home-slide-arrow is-previous" type="button" aria-label={previousLabel} onClick={() => select(index - 1)}><Icon name="chevron-left" size={21}/></button>
-        <button className="home-slide-arrow is-next" type="button" aria-label={nextLabel} onClick={() => select(index + 1)}><Icon name="chevron-right" size={21}/></button>
+    {count > 0 ? <div className={`home-showcase-cards${scrollable ? " has-overflow" : ""}`}>
+      <ul id={trackId} className="home-property-track" ref={track} onScroll={readRange}>
+        {villas.map(villa => <PropertyCard key={villa.id} villa={villa} onCoverSettled={onCoverSettled}/>)}
+      </ul>
+      {scrollable && <>
+        <button className="home-slide-arrow is-previous" type="button" aria-controls={trackId} aria-label={en ? "Previous property" : "ที่พักก่อนหน้า"}
+          onClick={() => select(range.first - 1)}><Icon name="chevron-left" size={21}/></button>
+        <button className="home-slide-arrow is-next" type="button" aria-controls={trackId} aria-label={en ? "Next property" : "ที่พักถัดไป"}
+          onClick={() => select(range.first + 1)}><Icon name="chevron-right" size={21}/></button>
       </>}
     </div> : <div className="home-gallery-empty" role="status" aria-busy={status === "loading"}>
       {status === "loading" ? (en ? "Loading properties…" : "กำลังโหลดที่พัก…") : status === "error"

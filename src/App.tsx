@@ -14,21 +14,20 @@ import PropertyTrust from "./PropertyTrust";
 import {normalizeProvince,provinceName} from "../server/thai-provinces.mjs";
 import {publishedProvinces} from "./publishedProvinces";
 import {localeTag} from "./uiLanguage";
-import {translateMenu} from "./menuLanguage";
 import LanguageSwitcher,{usePublicLanguage} from "./publicLanguage";
 import DemoPhoto from "./DemoPhoto"
 import {onPublicVillaRefresh} from "./publicVillaRefresh";
 import {useCopy,usePresentation} from "./cms";
 import HomeLogoLink from "./HomeLogoLink";
+import PublicHeader, {accountHome, accountLabel} from "./PublicHeader";
 import Home from "./HomePage";
 import FooterAd from "./FooterAd";
-import {publicNavigation} from "../server/cms-home-config.mjs";
 import {publicVillaHref, qrReference as parseQrReference} from "./qrReference";
 import {propertySearchHref, readPropertySearch, safePropertySearchReturn, type PropertySearch} from "./public-search";
 import DemoNotice from "./DemoNotice";
 import { CmsProvider, useCms } from "./cms";
 import type { Account } from "./merchantStore";
-import { api, ApiError, currentAccount, logout } from "./api";
+import { api, ApiError, currentAccount } from "./api";
 import { usePageNavigation } from "./navigation";
 import { useEffect, useRef, useState } from "react";
 import type { BrowserQRCodeReader, IScannerControls } from "@zxing/browser";
@@ -60,75 +59,6 @@ const UserProfile = dynamic(() => import("./UserAccounts").then(module => module
 
 function Badge({ pending = false, children = "ตรวจสอบข้อมูลแล้ว" }: { pending?: boolean; children?: React.ReactNode }) {
   return <span className={`badge ${pending ? "badge-pending" : ""}`}><span className="badge-icon"><Icon name={pending ? "clock" : "check"} size={12} /></span>{typeof children==="string"?uiText(children):children}</span>;
-}
-
-const accountHome = (account: Account): Page => account.role === "admin" ? "admin-dashboard" : account.unifiedAuthEnabled ? "user-dashboard" : account.role === "merchant" ? "owner-dashboard" : "user-dashboard";
-const accountLabel = (account: Account) => `บัญชี ${account.role === "admin" ? "ผู้ดูแลระบบ" : account.role === "merchant" ? "ผู้ประกอบการ" : "ผู้ใช้งาน"}`;
-
-function Header({ page, go, account, preview=false, unified=false, overHero=false }: { page: Page; go: (page: Page) => void; account: Account | null; preview?:boolean;unified?:boolean;overHero?:boolean }) {
-  const t=useCopy();
-  const {locale}=usePublicLanguage();
-  const menuText=(value:string)=>translateMenu(value,locale);
-  const {navigation,home}=useCms();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
-  const [atHeroTop, setAtHeroTop] = useState(false);
-  const header = useRef<HTMLElement>(null);
-  const accountMenu = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const app = header.current?.parentElement;
-    const marker = overHero && app?.querySelector(".home-page > .home-masthead:first-child .home-nav-marker");
-    if (!app || !marker || !("IntersectionObserver" in window)) return;
-
-    const update = () => {
-      const top = marker.getBoundingClientRect().top;
-      setAtHeroTop(top >= 0 && top <= 12 && !app.querySelector(":scope > .demo-notice"));
-    };
-    update();
-    const observer = new IntersectionObserver(update);
-    observer.observe(marker);
-    const noticeChanges = new MutationObserver(update);
-    noticeChanges.observe(app, {childList:true});
-    return () => {observer.disconnect(); noticeChanges.disconnect(); setAtHeroTop(false);};
-  }, [overHero, home.sections, home.discovery?.visible]);
-  useEffect(() => { setAccountMenuOpen(false); setLogoutError(""); }, [page, account?.id]);
-  useEffect(() => {
-    const outside = (event: PointerEvent) => { if (!accountMenu.current?.contains(event.target as Node)) setAccountMenuOpen(false); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && accountMenu.current?.querySelector("[aria-expanded=true]")) { setAccountMenuOpen(false); accountMenu.current?.querySelector<HTMLButtonElement>(".nav-account-button")?.focus(); } };
-    document.addEventListener("pointerdown", outside); document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
-  }, []);
-  const signOut = async () => {
-    setLoggingOut(true); setLogoutError("");
-    try { await logout(); setAccountMenuOpen(false); go("home"); }
-    catch (error) { setLogoutError(error instanceof Error ? error.message : "ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง"); }
-    finally { setLoggingOut(false); }
-  };
-  useEffect(() => { setMobileMenuOpen(false); }, [page]);
-  useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === "Escape") setMobileMenuOpen(false); }; window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close); }, []);
-  const showHowItWorks = () => {
-    setMobileMenuOpen(false);
-    if (page !== "home") go("home");
-    window.setTimeout(() => document.getElementById("how")?.scrollIntoView({ behavior: "smooth" }), 50);
-  };
-  const navigate = (next: Page) => {
-    setMobileMenuOpen(false);
-    if(!preview)go(next);
-  };
-
-  const transparent = overHero && atHeroTop;
-  return <header ref={header} className={`header vc-v2-header public-editorial-header${overHero ? " home-hero-header" : ""}${transparent ? " is-hero-top" : ""}`}>
-    <div className="container nav">
-      <HomeLogoLink className="logo-button" onNavigate={() => navigate("home")}/>
-      <nav id="public-menu" className={mobileMenuOpen ? "mobile-open" : ""} aria-label={locale === "en" ? "Main menu" : "เมนูหลัก"}>
-        {publicNavigation(navigation).filter(n=>n.visible && !(unified&&/^#page=(?:owner-auth|owner-registration)(?:&|$)/.test(n.href)) && !(account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href))).map(n=><button key={n.id} className={n.href===`#page=${page}`?"active":""} onClick={()=>{if(preview)return;setMobileMenuOpen(false);if(n.href==="#how"){showHowItWorks();}else if(n.href.startsWith("https:")){window.open(n.href,"_blank","noopener,noreferrer");}else{if(account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href)) go(accountHome(account)); else window.location.hash=n.href;}}}>{account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href) ? menuText(accountLabel(account)) : menuText(n.label)}</button>)}
-        <div className="vc-v2-mobile-languages"><LanguageSwitcher compact/></div>
-      </nav>
-      <div className="nav-actions"><div className="vc-v2-desktop-languages"><LanguageSwitcher compact/></div>{account && <div className="nav-account" ref={accountMenu}><button className="outline-button nav-account-button" title={`${account.name} · ${accountLabel(account)}`} aria-expanded={accountMenuOpen} aria-controls="account-dropdown" onClick={() => setAccountMenuOpen(open => !open)}><span className="nav-session-status" role="status"><span aria-hidden="true">●</span> {menuText(uiText("เข้าสู่ระบบอยู่"))}</span><strong>{menuText(accountLabel(account))} <span aria-hidden="true">▾</span></strong></button>{accountMenuOpen && <div id="account-dropdown" className="account-dropdown"><strong>{account.name}</strong><button onClick={() => navigate(accountHome(account))}>{locale==="en"?"Go to account":uiText("ไปยังบัญชี")}</button><button disabled={loggingOut} onClick={() => void signOut()}>{menuText(loggingOut ? uiText("กำลังออกจากระบบ…") : uiText("ออกจากระบบ"))}</button>{logoutError && <p role="alert">{logoutError}</p>}</div>}</div>}<button aria-label={menuText(t("header.qr"))} className="primary-button nav-qr-button" onClick={() => navigate("scan")}><Icon name="qr" size={17} /><span>{menuText(t("header.qr"))}</span></button><button className="mobile-menu-button" aria-label={menuText(mobileMenuOpen ? uiText("ปิดเมนู") : uiText("เปิดเมนู"))} aria-expanded={mobileMenuOpen} aria-controls="public-menu" onClick={() => setMobileMenuOpen(open => !open)}><Icon name={mobileMenuOpen ? "close" : "menu"} size={22} /></button></div>
-    </div>
-  </header>;
 }
 
 type DirectoryVilla = Omit<PublicDirectoryVilla,"updated"> & {updated:string;status:string};
@@ -486,7 +416,7 @@ function AppContent() {
     page === "admin-archived-villas" ? <AdminArchivedVillas go={go}/> :
     ["admin-approved-villas","admin-subscriptions"].includes(page) ? <AdminApprovedVillas go={go}/> :
     ["admin-pending-villas","admin-owner-verification"].includes(page) ? <AdminPendingVillas go={go} ownerVerification={page==="admin-owner-verification"}/> :
-    page === "admin-cms" ? <AdminCms go={go} renderPreview={(target,reference)=><><Header page={target} go={()=>{}} account={null} preview/>{target==="directory"?<Directory preview/>:target==="scan"?<ScanQr go={()=>{}} onVerified={()=>{}} preview/>:target==="login"?<LoginPage go={()=>{}}/>:target==="owner-auth"?<LoginPage go={()=>{}} accountType="merchant"/>:target==="user-registration"?<UserRegistration go={()=>{}} reference=""/>:target==="owner-registration"?<OwnerRegistration go={()=>{}}/>:target==="verify"?(reference?<MerchantVerification go={()=>{}} reference={reference} preview/>:<p>กรอก QR ของที่พัก แล้วกดแสดงที่พัก</p>):target==="villa-report"?<PublicReportPage onSubmit={async()=>{}}/>:<PublicInfoPage page={target} go={()=>{}}/>}<Footer go={()=>{}} account={null}/></>} renderHome={<><Header page="home" go={()=>{}} account={null} preview/><Home go={()=>{}} onSearch={()=>{}}/><FooterAd/><Footer go={()=>{}} account={null} home/></>}/> :
+    page === "admin-cms" ? <AdminCms go={go} renderPreview={(target,reference)=><><PublicHeader page={target} go={()=>{}} account={null} preview/>{target==="directory"?<Directory preview/>:target==="scan"?<ScanQr go={()=>{}} onVerified={()=>{}} preview/>:target==="login"?<LoginPage go={()=>{}}/>:target==="owner-auth"?<LoginPage go={()=>{}} accountType="merchant"/>:target==="user-registration"?<UserRegistration go={()=>{}} reference=""/>:target==="owner-registration"?<OwnerRegistration go={()=>{}}/>:target==="verify"?(reference?<MerchantVerification go={()=>{}} reference={reference} preview/>:<p>กรอก QR ของที่พัก แล้วกดแสดงที่พัก</p>):target==="villa-report"?<PublicReportPage onSubmit={async()=>{}}/>:<PublicInfoPage page={target} go={()=>{}}/>}<Footer go={()=>{}} account={null}/></>} renderHome={<><PublicHeader page="home" go={()=>{}} account={null} preview/><Home go={()=>{}} onSearch={()=>{}}/><FooterAd/><Footer go={()=>{}} account={null} home/></>}/> :
     ["admin-packages","admin-leads","admin-settings","admin-advertising","admin-reviews"].includes(page) ? <AdminBusiness page={page} go={go} /> :
     ["admin-users","admin-owners"].includes(page) ? <AdminAccounts role={page === "admin-users" ? "user" : "merchant"} go={go}/> :
     page === "user-profile" ? <UserProfile go={go}/> :
@@ -509,7 +439,7 @@ function AppContent() {
   const showPublicHeader = page!=="business-owner-workspace" && !isAdminPage && !isOwnerPage && (!isUserPage || page === "user-registration");
   const showPublicFooter = ["home", "directory", "detail", "pricing", "scan", "verify", "villa-report", "villa-report-success"].includes(page) || isPublicInfoPage;
   const staffEditor=page==="admin-cms"||page==="admin-packages"||page==="admin-advertising";
-  const publicHeader=showPublicHeader?<Header page={page} go={go} account={account} unified={unified} overHero={Boolean(config) && page==="home"}/>:null;
+  const publicHeader=showPublicHeader?<PublicHeader page={page} go={go} account={account} unified={unified} overHero={Boolean(config) && page==="home"}/>:null;
   if(!config){
     const variant=routeFeedbackVariant(window.location.pathname,window.location.hash);
     if(variant==="private")return configFailed?<RouteFeedback initial variant="private" state="error" onRetry={retryConfig}/>:<RouteFeedback initial variant="private"/>;
