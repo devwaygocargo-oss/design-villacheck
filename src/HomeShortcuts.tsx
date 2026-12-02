@@ -1,4 +1,5 @@
 import {useId, useRef, useState, type FormEvent} from "react";
+import {provinceName} from "../server/thai-provinces.mjs";
 import Icon from "./Icon";
 import {qrReference} from "./qrReference";
 import type {Page} from "./prototype";
@@ -7,14 +8,17 @@ import {useUiLanguage} from "./uiLanguage";
 type Props = {
   go: (page: Page, item?: string) => void;
   onSearch: (query: string, province: string) => void;
+  provinces: readonly string[];
+  searchId: string;
 };
 
-export default function HomeShortcuts({go, onSearch}: Props) {
+export default function HomeShortcuts({go, onSearch, provinces, searchId}: Props) {
   const {locale} = useUiLanguage();
   const en = locale === "en";
   const fieldId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const [province, setProvince] = useState("");
   const [invalidLink, setInvalidLink] = useState(false);
 
   function submit(event: FormEvent) {
@@ -31,21 +35,31 @@ export default function HomeShortcuts({go, onSearch}: Props) {
       // Account and phone numbers belong in the comparison form, away from search URLs.
       go("user-precheck");
     } else {
-      onSearch(value, "");
+      onSearch(value, provinces.includes(province) ? province : "");
     }
   }
 
   return <div className="home-control-panel">
       <form className="home-lookup" role="search" onSubmit={submit}>
-        <label htmlFor={fieldId}>{en ? "Villa name, link or QR code" : "ชื่อที่พัก ลิงก์ VillaCheck หรือรหัส QR"}</label>
         <div className="home-lookup-field">
-          <Icon name="search" size={21}/>
-          <input id={fieldId} type="search" ref={input} value={query} maxLength={1000} autoComplete="off" enterKeyHint="search"
+          <label htmlFor={searchId}>{en ? "Property name or VillaCheck link" : "ชื่อที่พักหรือลิงก์ VillaCheck"}</label>
+          <div><Icon name="search" size={19}/>
+          <input id={searchId} type="search" ref={input} value={query} maxLength={1000} autoComplete="off" enterKeyHint="search"
             aria-invalid={invalidLink || undefined} aria-describedby={invalidLink ? fieldId + "-error" : undefined}
-            placeholder={en ? "Enter a name or VillaCheck link" : "พิมพ์ชื่อที่พัก หรือวางลิงก์ที่ได้รับ"}
+            placeholder={en ? "Name, link or QR code" : "ชื่อที่พัก ลิงก์ หรือรหัส QR"}
             onChange={event => {setQuery(event.target.value); setInvalidLink(false);}}/>
-          <button className="home-search-submit" type="submit">{en ? "Search" : "ค้นหา"}</button>
+          </div>
         </div>
+        {provinces.length > 0 && <div className="home-lookup-province">
+          <label htmlFor={fieldId + "-province"}>{en ? "Province" : "จังหวัด"}</label>
+          <div><Icon name="pin" size={17}/>
+            <select id={fieldId + "-province"} value={provinces.includes(province) ? province : ""} onChange={event => setProvince(event.target.value)}>
+              <option value="">{en ? "All provinces" : "ทุกจังหวัด"}</option>
+              {provinces.map(name => <option key={name} value={name}>{provinceName(name, locale)}</option>)}
+            </select>
+          </div>
+        </div>}
+        <button className="home-search-submit" type="submit"><Icon name="search" size={17}/>{en ? "Search" : "ค้นหา"}</button>
         {invalidLink && <p className="home-field-error" role="alert" id={fieldId + "-error"}>{en
           ? "This link or code could not be read. Copy the full VillaCheck link or scan the original QR image."
           : "อ่านลิงก์หรือรหัสนี้ไม่ได้ ลองคัดลอกลิงก์ VillaCheck ให้ครบ หรือสแกนจากรูป QR ต้นฉบับ"}</p>}

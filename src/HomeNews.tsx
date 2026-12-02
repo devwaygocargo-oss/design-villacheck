@@ -6,6 +6,13 @@ import {uiText, useUiLanguage} from "./uiLanguage";
 import type {Page} from "./prototype";
 import type {MouseEvent} from "react";
 
+// Images recovered from the previous published homepage. The keys match CMS article IDs.
+const archivedGuideCovers: Partial<Record<string, string>> = {
+  "guide-1": "/home/news/prepayment-checklist.webp",
+  "guide-2": "/home/news/qr-verification.webp",
+  "guide-3": "/home/news/official-booking-contacts.webp",
+};
+
 export default function HomeNews({go}: {go: (page: Page, item?: string) => void}) {
   const {home, articles} = useCms();
   const {newsLimit} = usePresentation();
@@ -28,7 +35,9 @@ export default function HomeNews({go}: {go: (page: Page, item?: string) => void}
     </div>
     <ul className="home-article-list">{items.map(item =>
       <li key={item.id}><a className="home-article-link home-news-card" href={`/#page=article-detail&item=${encodeURIComponent(item.id)}`} onClick={event => open(event, "article-detail", item.id)}>
-        {item.image ? <HomeMarketingImage kind="news" src={item.image} alt=""/> : <span className="home-article-symbol"><Icon name="book" size={29}/></span>}
+        {item.image || archivedGuideCovers[item.id]
+          ? <HomeMarketingImage kind="news" src={item.image} fallbackSrc={archivedGuideCovers[item.id]} alt=""/>
+          : <span className="home-article-symbol"><Icon name="book" size={29}/></span>}
         <div><h3>{uiText(item.title)}</h3>{item.description && <p>{uiText(item.description)}</p>}</div>
         <Icon name="chevron-right" size={16}/>
       </a></li>

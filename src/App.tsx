@@ -65,16 +65,34 @@ function Badge({ pending = false, children = "ตรวจสอบข้อม�
 const accountHome = (account: Account): Page => account.role === "admin" ? "admin-dashboard" : account.unifiedAuthEnabled ? "user-dashboard" : account.role === "merchant" ? "owner-dashboard" : "user-dashboard";
 const accountLabel = (account: Account) => `บัญชี ${account.role === "admin" ? "ผู้ดูแลระบบ" : account.role === "merchant" ? "ผู้ประกอบการ" : "ผู้ใช้งาน"}`;
 
-function Header({ page, go, account, preview=false, unified=false }: { page: Page; go: (page: Page) => void; account: Account | null; preview?:boolean;unified?:boolean }) {
+function Header({ page, go, account, preview=false, unified=false, overHero=false }: { page: Page; go: (page: Page) => void; account: Account | null; preview?:boolean;unified?:boolean;overHero?:boolean }) {
   const t=useCopy();
   const {locale}=usePublicLanguage();
   const menuText=(value:string)=>translateMenu(value,locale);
-  const {navigation}=useCms();
+  const {navigation,home}=useCms();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [atHeroTop, setAtHeroTop] = useState(false);
+  const header = useRef<HTMLElement>(null);
   const accountMenu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const app = header.current?.parentElement;
+    const marker = overHero && app?.querySelector(".home-page > .home-masthead:first-child .home-nav-marker");
+    if (!app || !marker || !("IntersectionObserver" in window)) return;
+
+    const update = () => {
+      const top = marker.getBoundingClientRect().top;
+      setAtHeroTop(top >= 0 && top <= 12 && !app.querySelector(":scope > .demo-notice"));
+    };
+    update();
+    const observer = new IntersectionObserver(update);
+    observer.observe(marker);
+    const noticeChanges = new MutationObserver(update);
+    noticeChanges.observe(app, {childList:true});
+    return () => {observer.disconnect(); noticeChanges.disconnect(); setAtHeroTop(false);};
+  }, [overHero, home.sections, home.discovery?.visible]);
   useEffect(() => { setAccountMenuOpen(false); setLogoutError(""); }, [page, account?.id]);
   useEffect(() => {
     const outside = (event: PointerEvent) => { if (!accountMenu.current?.contains(event.target as Node)) setAccountMenuOpen(false); };
@@ -100,10 +118,11 @@ function Header({ page, go, account, preview=false, unified=false }: { page: Pag
     if(!preview)go(next);
   };
 
-  return <header className="header vc-v2-header">
+  const transparent = overHero && atHeroTop;
+  return <header ref={header} className={`header vc-v2-header public-editorial-header${overHero ? " home-hero-header" : ""}${transparent ? " is-hero-top" : ""}`}>
     <div className="container nav">
       <HomeLogoLink className="logo-button" onNavigate={() => navigate("home")}/>
-      <nav id="public-menu" className={mobileMenuOpen ? "mobile-open" : ""}>
+      <nav id="public-menu" className={mobileMenuOpen ? "mobile-open" : ""} aria-label={locale === "en" ? "Main menu" : "เมนูหลัก"}>
         {publicNavigation(navigation).filter(n=>n.visible && !(unified&&/^#page=(?:owner-auth|owner-registration)(?:&|$)/.test(n.href)) && !(account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href))).map(n=><button key={n.id} className={n.href===`#page=${page}`?"active":""} onClick={()=>{if(preview)return;setMobileMenuOpen(false);if(n.href==="#how"){showHowItWorks();}else if(n.href.startsWith("https:")){window.open(n.href,"_blank","noopener,noreferrer");}else{if(account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href)) go(accountHome(account)); else window.location.hash=n.href;}}}>{account && ["#page=login","#page=owner-auth","#page=admin-login"].includes(n.href) ? menuText(accountLabel(account)) : menuText(n.label)}</button>)}
         <div className="vc-v2-mobile-languages"><LanguageSwitcher compact/></div>
       </nav>
@@ -490,7 +509,7 @@ function AppContent() {
   const showPublicHeader = page!=="business-owner-workspace" && !isAdminPage && !isOwnerPage && (!isUserPage || page === "user-registration");
   const showPublicFooter = ["home", "directory", "detail", "pricing", "scan", "verify", "villa-report", "villa-report-success"].includes(page) || isPublicInfoPage;
   const staffEditor=page==="admin-cms"||page==="admin-packages"||page==="admin-advertising";
-  const publicHeader=showPublicHeader?<Header page={page} go={go} account={account} unified={unified}/>:null;
+  const publicHeader=showPublicHeader?<Header page={page} go={go} account={account} unified={unified} overHero={Boolean(config) && page==="home"}/>:null;
   if(!config){
     const variant=routeFeedbackVariant(window.location.pathname,window.location.hash);
     if(variant==="private")return configFailed?<RouteFeedback initial variant="private" state="error" onRetry={retryConfig}/>:<RouteFeedback initial variant="private"/>;

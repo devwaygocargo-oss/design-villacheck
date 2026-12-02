@@ -47,7 +47,7 @@ async function startBuiltApp(t) {
   assert.fail('Candidate did not start on loopback\n' + (error || log));
 }
 
-async function publicMocks(context, origin, cmsGate, {villas = [], home = cmsDefaults.home, navigation = cmsDefaults.navigation} = {}) {
+async function publicMocks(context, origin, cmsGate, {villas = [], home = cmsDefaults.home, navigation = cmsDefaults.navigation, siteName = cmsName, articles = cmsDefaults.articles} = {}) {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort('blockedbyclient');
@@ -57,7 +57,7 @@ async function publicMocks(context, origin, cmsGate, {villas = [], home = cmsDef
         await cmsGate;
         return route.fulfill({json: {
           revision: 1,
-          content: {...cmsDefaults, home, navigation, site: {...cmsDefaults.site, name: cmsName, description: 'Alternate CMS description'}},
+          content: {...cmsDefaults, home, navigation, articles, site: {...cmsDefaults.site, name: siteName, description: 'Alternate CMS description'}},
         }});
       case '/api/public/villas': return route.fulfill({json: {villas}});
       case '/api/public/advertisements': return route.fulfill({json: {advertisements: []}});
@@ -189,7 +189,7 @@ test('homepage uses each published property once and only offers provinces with 
     {...row, id: 'two', qr: 'VC-two', name: 'บ้านสอง', province: 'เชียงราย'},
     {...row, id: 'demo', qr: 'VC-demo', name: 'บ้านตัวอย่าง', province: 'ภูเก็ต', isDemo: true},
   ];
-  await publicMocks(context, origin, Promise.resolve(), {villas});
+  await publicMocks(context, origin, Promise.resolve(), {villas, siteName:'VillaCheck'});
   const page = await context.newPage();
   const reads = [];
   page.on('request', request => {
@@ -199,6 +199,33 @@ test('homepage uses each published property once and only offers provinces with 
   await page.goto(origin);
   const featured = page.locator('.home-property-card');
   await featured.getByText('บ้านหนึ่ง').waitFor();
+  const logo = page.locator('header.home-hero-header .vc-wordmark');
+  await page.locator('header.is-hero-top').waitFor();
+  assert.equal(await logo.getAttribute('src'), '/brand/villacheck-horizontal.png');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('header.home-hero-header')).backgroundColor
+    === 'rgba(0, 0, 0, 0)');
+  const menuStyle = await page.locator('#public-menu > button').first().evaluate(node => ({
+    text:getComputedStyle(node).color, border:getComputedStyle(node).borderTopWidth,
+    divider:getComputedStyle(node.closest('header'), '::after').content,
+  }));
+  assert.deepEqual(menuStyle,{text:'rgb(255, 255, 255)',border:'0px',divider:'none'});
+  await page.locator('.home-scene').scrollIntoViewIfNeeded();
+  await page.locator('header.home-hero-header:not(.is-hero-top)').waitFor();
+  assert.equal(await logo.getAttribute('src'), '/brand/villacheck-horizontal.png');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('header.home-hero-header')).backgroundColor
+    !== 'rgba(0, 0, 0, 0)');
+  const arrowPositions = await page.locator('.home-showcase-cards').evaluate(cards => {
+    const bounds = cards.getBoundingClientRect();
+    return [...cards.querySelectorAll('.home-slide-arrow')].map((button, index) => {
+      const r = button.getBoundingClientRect();
+      return {width:r.width,height:r.height,edge:index===0?r.left-bounds.left:bounds.right-r.right,center:r.y+r.height/2-bounds.y-bounds.height/2};
+    });
+  });
+  assert.equal(arrowPositions.length,2);
+  for (const r of arrowPositions) {
+    assert.ok(r.width>=44 && r.height>=44 && r.edge>=4 && r.edge<=14 && Math.abs(r.center)<1,
+      'Carousel controls sit on the center line just inside the card edges');
+  }
   const provinceLinks = page.getByRole('navigation', {name: 'ค้นหาตามจังหวัด'}).getByRole('link');
   assert.deepEqual(await provinceLinks.allTextContents(), ['จันทบุรี', 'เชียงราย']);
   for (const name of ['บ้านสอง', 'บ้านตัวอย่าง', 'บ้านหนึ่ง']) {
@@ -209,6 +236,35 @@ test('homepage uses each published property once and only offers provinces with 
   assert.ok(reads.length > 0 && reads.every(url => url.searchParams.has('limit')), 'The complete sample supplies the province links');
   await provinceLinks.first().click();
   await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('province') === 'จันทบุรี');
+  await page.goto(origin);
+  await page.getByLabel('จังหวัด', {exact: true}).selectOption('เชียงราย');
+  await page.getByRole('search').getByRole('button', {name:'ค้นหา',exact:true}).click();
+  await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('province') === 'เชียงราย');
+});
+
+test('homepage news shows the three archived covers and gives CMS images precedence', {timeout: 60_000}, async t => {
+  const origin = await startBuiltApp(t);
+  const browser = await chromium.launch({channel: 'chrome', headless: true});
+  t.after(() => browser.close());
+  const covers = ['/home/news/prepayment-checklist.webp', '/home/news/qr-verification.webp', '/home/news/official-booking-contacts.webp'];
+  for (const custom of [false, true]) {
+    const context = await browser.newContext({viewport: {width: custom ? 390 : 1280, height: 900}});
+    try {
+      const override = '/brand/villacheck-symbol.png';
+      const articles = cmsDefaults.articles.map(article => custom && article.id === 'guide-2' ? {...article,image:override} : article);
+      await publicMocks(context, origin, Promise.resolve(), {articles});
+      const page = await context.newPage();
+      await page.goto(origin);
+      await page.locator('.home-journal').scrollIntoViewIfNeeded();
+      if (custom) await page.locator(`.home-article-link img[src="${override}"]`).waitFor();
+      const photos = page.locator('.home-article-link img');
+      assert.deepEqual(await photos.evaluateAll(nodes => nodes.map(node => node.getAttribute('src'))),
+        custom ? [covers[0], override, covers[2]] : covers);
+      await photos.evaluateAll(nodes => Promise.all(nodes.map(image => image.decode())));
+    } finally {
+      await context.close();
+    }
+  }
 });
 
 test('photo banner waits for the cover, respects motion preferences and leaves the lookup stationary', {timeout: 60_000}, async t => {
@@ -240,6 +296,7 @@ test('photo banner waits for the cover, respects motion preferences and leaves t
   const second = page.locator('.home-property-card').getByRole('heading', {name:villas[1].name, exact:true});
   const input = page.getByRole('searchbox');
   await original.waitFor();
+  await page.locator('.home-scene').scrollIntoViewIfNeeded();
   await page.locator('.home-record[aria-live="off"]').waitFor();
   await page.clock.fastForward(16000);
   assert.deepEqual(photos, [villas[0].photoUrl], 'a slow first cover is the only photo requested');
@@ -273,10 +330,12 @@ test('photo banner waits for the cover, respects motion preferences and leaves t
   if (await menu.getAttribute('aria-expanded') === 'true') await menu.click();
   await page.locator('.home-property-card').getByRole('heading',{name:villas[1].nameEn}).waitFor();
   await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => window.scrollTo(0, 0));
   const compact = await input.boundingBox();
   assert.ok(compact.y + compact.height <= 568, 'The English lookup fits on a short phone');
   await page.getByRole('button', {name:'Next property'}).click();
   await page.locator('.home-property-card').getByRole('heading',{name:villas[0].nameEn}).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
   assert.deepEqual(await input.boundingBox(), compact, 'Different caption lengths cannot move the English lookup');
 });
 
