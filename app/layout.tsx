@@ -11,6 +11,7 @@ import "../src/design-direction-v2.css";
 import "../src/home-page.css";
 import "../src/route-feedback.css";
 import "../src/workspace-ui.css";
+import "../src/feedback-motion.css";
 const lineSeed = localFont({
  src: [
   { path: "../src/assets/fonts/line-seed-sans-th/LINESeedSansTH_W_Rg.woff2", weight: "400", style: "normal" },

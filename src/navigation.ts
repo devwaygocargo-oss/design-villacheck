@@ -97,7 +97,7 @@ export function usePageNavigation<T extends string>() {
     if (window.location.pathname + window.location.hash !== hash) window.history.pushState(null, "", hash);
     setLocation({ page, item });
     window.dispatchEvent(new Event("app-navigation"));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({top:0,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
   };
   return [location.page as T, navigate, location.item] as const;
 }

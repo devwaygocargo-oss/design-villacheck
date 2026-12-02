@@ -56,14 +56,12 @@ function HomeMasthead({go, onSearch, search, guide, provinces, searchId, onLooku
         <h1 id="home-title">{en ? "Know your pool villa" : "รู้จักพูลวิลล่า"}<span>{en ? "before you pay" : "ก่อนวางมัดจำ"}</span></h1>
         <p>{en ? "Check the property and its official booking channel, then compare the payee before you transfer."
           : "เช็กข้อมูลที่พักและช่องทางรับจอง แล้วเทียบชื่อผู้รับเงินก่อนโอนมัดจำ"}</p>
-        <div className="home-hero-actions">
-          {search ? <button type="button" className="home-hero-find" onClick={() => document.getElementById(searchId)?.focus()}>
-            {en ? "Search the registry" : "ค้นหาในทะเบียน"}<Icon name="search" size={17}/>
-          </button> : <a className="home-hero-find" href="/search">{en ? "Search the registry" : "ค้นหาในทะเบียน"}<Icon name="search" size={17}/></a>}
-          {guide && <button type="button" className="home-text-link" onClick={() => document.getElementById("how")?.scrollIntoView()}>
-            {en ? "How to check" : "วิธีเช็กก่อนโอน"}<Icon name="arrow" size={17}/>
-          </button>}
-        </div>
+        {(!search||guide)&&<div className="home-hero-actions">
+          {!search&&<a className="home-hero-find" href="/search">{en ? "Search the registry" : "ค้นหาในทะเบียน"}<Icon name="search" size={17}/></a>}
+          {guide&&<button type="button" className="home-text-link" onClick={() => document.getElementById("how")?.scrollIntoView({
+            behavior:window.matchMedia("(prefers-reduced-motion: no-preference)").matches?"smooth":"instant",
+          })}>{en ? "How to check" : "วิธีเช็กก่อนโอน"}<Icon name="arrow" size={17}/></button>}
+        </div>}
         <small className="home-hero-credit">{en ? "Illustrative image" : "ภาพประกอบแนวคิด"}</small>
       </div>
     </div>

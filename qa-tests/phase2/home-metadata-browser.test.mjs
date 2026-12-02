@@ -93,16 +93,31 @@ test('signup uses the OTP button style and public menus work from canonical and 
   await menu.locator('button').first().waitFor();
   const labels=await menu.locator('button').allTextContents();
   await page.goto(origin+'/#page=user-registration');
-  const send=page.locator('.password-signup').getByRole('button',{name:'ส่งรหัสยืนยัน',exact:true});
-  const otp=page.locator('.registration-other-methods').getByRole('button',{name:'รับรหัส OTP',exact:true});
-  await otp.waitFor();
+  const signup=page.locator('.password-signup');
+  const send=signup.getByRole('button',{name:'ส่งรหัสยืนยัน',exact:true});
+  const otp=page.getByRole('button',{name:'รับรหัส OTP',exact:true});
+  const passwordMethod=page.getByRole('radio',{name:'สร้างบัญชีด้วยรหัสผ่าน'});
+  await send.waitFor();
+  assert.equal(await otp.isVisible(),false);
   const appearance=button => button.evaluate(element => {
     const css=getComputedStyle(element);
     return {height:css.height,borderRadius:css.borderRadius,background:css.backgroundColor,fontWeight:css.fontWeight};
   });
-  assert.deepEqual(await appearance(send), await appearance(otp), 'Signup and OTP calls to action share the same style');
-  const signup=page.locator('.password-signup');
+  const sendStyle=await appearance(send);
   await signup.locator('input[name="name"]').fill('Synthetic Test');
+  await passwordMethod.focus();
+  await passwordMethod.press('ArrowRight');
+  await otp.waitFor();
+  assert.equal(await send.isVisible(),false);
+  assert.deepEqual(sendStyle,await appearance(otp),'Signup and OTP calls to action share the same style');
+  const activePanel=page.locator('.registration-panel:not([hidden])');
+  assert.equal(await activePanel.evaluate(el=>getComputedStyle(el).animationName),'vc-registration-panel-in');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.getByRole('radio',{name:'เข้าใช้ด้วย OTP'}).press('ArrowLeft');
+  await send.waitFor();
+  assert.equal(await activePanel.evaluate(el=>getComputedStyle(el).animationName),'none');
+  assert.equal(await signup.locator('input[name="name"]').inputValue(),'Synthetic Test');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await signup.locator('input[name="email"]').fill('guest@synthetic.invalid');
   await signup.locator('input[name="password"]').fill('Synthetic123A');
   await send.click();
@@ -110,7 +125,11 @@ test('signup uses the OTP button style and public menus work from canonical and 
   await processing.waitFor();
   assert.equal(await processing.isDisabled(),true);
   allowDelivery();
-  await signup.locator('input[autocomplete="one-time-code"]').waitFor();
+  const code=signup.locator('.vc-code-field');
+  await code.locator('input[autocomplete="one-time-code"]').waitFor();
+  assert.equal(await code.evaluate(el=>getComputedStyle(el).animationName),'vc-feedback-enter');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await code.evaluate(el=>getComputedStyle(el).animationName),'none');
   assert.equal(await signup.getByRole('button',{name:'ยืนยันและสร้างบัญชี'}).getAttribute('class'),'login-submit');
   assert.equal(requests,1);
   assert.deepEqual(await menu.locator('button').allTextContents(),labels);
@@ -223,6 +242,13 @@ test('homepage lookup routes names, registry references and private numbers to t
   const page = await context.newPage();
   const input = page.getByRole('searchbox');
   const qr = 'VC-home-fixture';
+  await page.goto(origin);
+  await input.waitFor();
+  assert.equal(await page.getByRole('searchbox').count(),1);
+  assert.equal(await page.getByRole('button',{name:'ค้นหาในทะเบียน',exact:true}).count(),0);
+  const ways=page.getByRole('navigation',{name:'ตรวจรูป QR หรือข้อมูลผู้รับเงิน'});
+  assert.equal(await ways.getByRole('link',{name:'สแกนจากรูป QR'}).getAttribute('href'),'/#page=scan');
+  assert.equal(await ways.getByRole('link',{name:'เทียบเลขบัญชีหรือเบอร์โทร'}).getAttribute('href'),'/#page=user-precheck');
   for (const [value, expected] of [
     ['ชื่อวิลล่า', url => url.pathname === '/search' && url.searchParams.get('q') === 'ชื่อวิลล่า'],
     [qr, url => url.hash.includes('page=verify') && url.hash.includes(qr)],
@@ -419,6 +445,98 @@ test('photo banner waits for the cover, respects motion preferences and leaves t
   assert.deepEqual(await input.boundingBox(), compact, 'Different caption lengths cannot move the English lookup');
 });
 
+test('mobile registry cards prioritize verification and profile comparison keeps the selected property', {timeout: 55_000}, async t => {
+  const origin=await startBuiltApp(t);
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'no-preference'});
+  await context.addInitScript(()=>{
+    Object.defineProperty(navigator,'share',{value:undefined,configurable:true});
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{
+      if(sessionStorage.getItem('qa-deny-clipboard'))throw new DOMException('Blocked clipboard','NotAllowedError');
+    }},configurable:true});
+  });
+  const when='2026-11-19T09:15:00.000Z';
+  const trustSummary={
+    qr:{status:'VERIFIED',checkedAt:when}, bank:{status:'REGISTERED',checkedAt:null}, owner:{status:'NO_DATA',checkedAt:null},
+  };
+  const villa={qr:'VC-mobile-fixture',name:'บ้านทดสอบริมทะเล',province:'จันทบุรี',qrStatus:'ACTIVE',guestCapacity:8,
+    photoUrl:'/villa-placeholder.svg',updated:when,trustSummary};
+  await publicMocks(context,origin,Promise.resolve(),{
+    villas:[villa,{...villa,qr:'VC-mobile-other',name:'บ้านทดสอบอีกหลัง'}],
+    presentation:{...cmsDefaults.presentation,copy:{'directory.title':'ค้นหาวิลล่าที่ไว้ใจได้'}},
+  });
+  await context.route('**/api/public/qr/'+villa.qr,route=>route.fulfill({json:{
+    ...villa, valid:true, locked:false, bookingContact:{phone:'0800000000'},
+  }}));
+  const page=await context.newPage();
+  await page.goto(origin+'/search');
+  await page.getByRole('heading',{name:'ค้นหาที่พักในทะเบียน'}).waitFor();
+  const cards=page.locator('.directory-grid .villa-card');
+  await cards.nth(1).waitFor();
+  await cards.first().locator('.card-image img').evaluate(img=>img.decode());
+  const searchResults=page.locator('.directory-results-content');
+  assert.equal(await searchResults.evaluate(el=>getComputedStyle(el).animationName),'vc-feedback-enter');
+  const thumbnail=await cards.first().locator('.card-image').boundingBox();
+  const details=await cards.first().locator('.card-body').boundingBox();
+  assert.ok(thumbnail.x + thumbnail.width < details.x, 'The mobile preview puts a thumbnail beside the property details');
+  const secondTitle=await cards.nth(1).getByRole('heading').boundingBox();
+  assert.ok(secondTitle.y + secondTitle.height < 844,'Two property names are visible without scrolling');
+  await cards.first().click();
+
+  const overview=page.locator('.property-trust-overview');
+  await overview.getByText('ใช้งานได้',{exact:true}).waitFor();
+  assert.deepEqual(await overview.locator('.property-trust-state').allTextContents(),['ใช้งานได้','รอยืนยัน','ไม่มีข้อมูล']);
+  const preflight=await overview.boundingBox();
+  for(const selector of ['.vc-profile-gallery','.vc-property-actions']){
+    const next=await page.locator(selector).boundingBox();
+    assert.ok(preflight.y + preflight.height < next.y,'All checks appear before the gallery and booking actions');
+  }
+
+  const share=page.locator('.vc-property-actions').getByRole('button',{name:'แชร์'});
+  await share.click();
+  const toast=page.locator('.vc-toast-region').getByText('คัดลอกลิงก์แล้ว',{exact:true});
+  await toast.waitFor();
+  const notice=await toast.boundingBox();
+  const sticky=await page.locator('.vc-property-mobile-action').boundingBox();
+  assert.ok(notice.y + notice.height < sticky.y,'Toast stays above the sticky comparison button');
+  assert.equal(await share.evaluate(el=>document.activeElement===el),true,'The toast preserves focus');
+  await toast.waitFor({state:'hidden',timeout:5500});
+  await page.evaluate(()=>sessionStorage.setItem('qa-deny-clipboard','1'));
+  await share.click();
+  const manualLink=page.getByRole('textbox',{name:'คัดลอกลิงก์ที่พัก',exact:true});
+  await manualLink.waitFor();
+  assert.ok((await manualLink.inputValue()).includes(villa.qr));
+  assert.equal(await toast.count(),0,'A denied clipboard does not show success');
+
+  const open=page.locator('.vc-mobile-status');
+  await open.click();
+  const sheet=page.getByRole('dialog',{name:'ผลตรวจก่อนโอน'});
+  await sheet.waitFor();
+  assert.equal(await sheet.evaluate(el=>getComputedStyle(el).animationName),'vc-proof-sheet-in');
+  assert.equal(await sheet.locator('[data-trust-field="qr"] time').getAttribute('datetime'),when);
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({state:'hidden'});
+  assert.equal(await open.evaluate(el=>document.activeElement===el),true);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await open.click();
+  await sheet.waitFor();
+  assert.equal(await sheet.evaluate(el=>getComputedStyle(el).animationName),'none');
+  await sheet.getByRole('button',{name:'เทียบเลขบัญชีที่ได้รับ'}).click();
+  await page.locator('.guest-check-property').getByText(villa.name,{exact:true}).waitFor();
+
+  await page.goto(origin+'/#page=scan');
+  const scanner=page.locator('.scanner-reference');
+  await scanner.getByRole('textbox').fill(villa.qr);
+  const resultingHash=await scanner.evaluate(form=>{
+    form.requestSubmit();
+    return location.hash;
+  });
+  assert.ok(resultingHash.includes('page=verify'),'Reading a QR opens its profile without an artificial wait');
+  await overview.waitFor();
+  assert.equal(await overview.evaluate(el=>getComputedStyle(el).animationName),'none');
+});
+
 test('a failed public startup can retry in place while the public navigation stays available', {timeout: 55_000}, async t => {
   const origin=await startBuiltApp(t);
   const browser=await chromium.launch({channel:'chrome',headless:true});
@@ -443,6 +561,54 @@ test('a failed public startup can retry in place while the public navigation sta
   await page.locator('.vc-v2-directory .vc-v2-directory-empty').waitFor();
   assert.ok(await header.isVisible());
   assert.equal(new URL(page.url()).pathname,'/search');
+});
+
+test('CMS announces draft and publish separately after the save or publish response succeeds', {timeout:55_000}, async t=>{
+  const origin=await startBuiltApp(t);
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+  await publicMocks(context,origin,Promise.resolve());
+  const admin={id:'cms-reviewer',role:'admin',name:'CMS fixture',email:'cms@synthetic.invalid',businessPermissions:['dashboard.read','system.configure']};
+  await context.route('**/api/auth/admin-me',route=>route.fulfill({json:{user:admin,csrf:'local-fixture'}}));
+  await context.route('**/api/phase2/workspaces',route=>route.fulfill({json:{workspaces:[{id:'admin',href:'/admin'}]}}));
+  await context.route('**/api/admin/cms/media',route=>route.fulfill({json:{media:[]}}));
+  const base={revision:1,content:cmsDefaults};
+  let state={draft:base,published:base};
+  await context.route('**/api/admin/cms',route=>route.fulfill({json:state}));
+  await context.route('**/api/admin/cms/save',route=>{
+    const body=route.request().postDataJSON();
+    assert.equal(body.revision,1);
+    state={...state,draft:{revision:2,content:body.content}};
+    return route.fulfill({json:state});
+  });
+  let publishAttempts=0;
+  await context.route('**/api/admin/cms/publish',route=>{
+    publishAttempts++;
+    assert.equal(route.request().postDataJSON().revision,2);
+    if(publishAttempts===1)return route.fulfill({status:409,json:{error:'Synthetic publish conflict'}});
+    state={...state,published:state.draft};
+    return route.fulfill({json:state});
+  });
+  const page=await context.newPage();
+  await page.goto(origin+'/admin#page=admin-cms');
+  await page.getByRole('heading',{name:'จัดการเว็บไซต์ CMS',exact:true}).waitFor();
+  await page.locator('#cms-intro-banner textarea').first().fill('Synthetic draft only');
+  const toast=page.locator('.vc-toast-region');
+  await page.getByRole('button',{name:'บันทึกร่าง',exact:true}).click();
+  await toast.getByText('บันทึกร่างแล้ว',{exact:true}).waitFor();
+  assert.equal(await page.locator('.cms-status-badge').innerText(),'มีร่างรอเผยแพร่');
+  assert.equal(await toast.locator('.vc-toast').evaluate(el=>getComputedStyle(el).animationName),'none');
+  const publish=async()=>{
+    await page.getByRole('button',{name:'เผยแพร่',exact:true}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'ยืนยัน',exact:true}).click();
+  };
+  await publish();
+  await page.getByRole('alert').filter({hasText:'Synthetic publish conflict'}).waitFor();
+  assert.equal(await toast.getByText('เผยแพร่เว็บไซต์แล้ว',{exact:true}).count(),0);
+  await publish();
+  await toast.getByText('เผยแพร่เว็บไซต์แล้ว',{exact:true}).waitFor();
+  assert.equal(await page.locator('.cms-status-badge').innerText(),'เผยแพร่ล่าสุดแล้ว');
 });
 
 test('staff can reach daily work but a direct finance URL cannot mount the receiving account screen', {timeout: 55_000}, async t => {

@@ -26,7 +26,7 @@ export default function PendingVillaReview({villa,busy,onReview,plan,packageErro
  const request=villa.reviewRequest,hasCover=!!villa.photoUrl&&villa.photoUrl!=="/villa-placeholder.svg",coverFailed=failedCover===villa.photoUrl;
  const reviewedAt=Date.parse(villa.photoReviewedAt||""),uploadedAt=Date.parse(villa.photoUploadedAt||"");
  const coverReviewed=hasCover&&Number.isFinite(reviewedAt)&&(!Number.isFinite(uploadedAt)||reviewedAt>=uploadedAt);
- const feedbackNotice=feedback?<p ref={feedbackRef} tabIndex={-1} role="status" className="form-message pending-review-feedback">{uiText(feedback)}</p>:null;
+ const feedbackNotice=feedback?<p ref={feedbackRef} tabIndex={-1} role="alert" className="form-message pending-review-feedback">{uiText(feedback)}</p>:null;
  const tabs=[["documents",copy("เอกสาร","Documents")],["overview",copy("ข้อมูลที่พัก","Property details")],["media",copy("รูปภาพและวิดีโอ","Photos and videos")],["decision",copy("ผลตัดสินที่พัก","Property decision")]];
  const paymentFields=["bank_name","account_name","account_number","bankName","accountName","accountNumber"];
  const changes=(request?.changes??[]).filter(change=>canSeePayments||!paymentFields.includes(change.field));

@@ -3,6 +3,8 @@ import type {CheckProperty} from "./PropertySearchSelect";
 import type {Page} from "./prototype";
 import {publicVillaHref} from "./qrReference";
 import {useUiLanguage} from "./uiLanguage";
+import {sharePublicLink} from "./sharePublicLink";
+import {useSuccessToast} from "./FeedbackToast";
 
 export type CheckKind = "account" | "phone";
 export type GuestProperty = CheckProperty & {isDemo?:boolean};
@@ -28,7 +30,8 @@ export default function GuestPrecheckResult({check,go,edit}: {
   const propertyName=en&&property.nameEn?property.nameEn:property.name;
   const name=property.isDemo?`${propertyName} (${t("ข้อมูลสาธิต","demo property")})`:propertyName;
   const nextKind=account?"phone":"account", id=useId(), heading=useRef<HTMLHeadingElement>(null);
-  const [notice,setNotice]=useState<"copied"|"failed"|"saved"|null>(null),[copyLink,setCopyLink]=useState(""),[exporting,setExporting]=useState(false);
+  const notifySuccess=useSuccessToast();
+  const [exportFailed,setExportFailed]=useState(false),[copyLink,setCopyLink]=useState(""),[exporting,setExporting]=useState(false);
   useEffect(()=>{heading.current?.focus();},[]);
   const title=match?t("ตรงกับทะเบียน","Registry match"):mismatch?t("ไม่ตรงกับทะเบียน","Registry mismatch"):t("ยังเทียบไม่ได้","Unable to compare");
   const numberLabel=account?t("เลขบัญชีที่คุณกรอก","Account number you entered"):t("เบอร์โทรที่คุณกรอก","Phone number you entered");
@@ -40,21 +43,19 @@ export default function GuestPrecheckResult({check,go,edit}: {
   const disclaimer=t("ผลนี้เป็นการเทียบตัวเลข ณ เวลาที่ตรวจ การจองและการชำระเงินไม่ได้รับการรับประกันจาก VillaCheck",
     "This result compares the numbers at the time of the check. VillaCheck does not guarantee bookings or payments.");
   async function saveImage(){
-    if(exporting)return;setExporting(true);setNotice(null);
+    if(exporting)return;setExporting(true);setExportFailed(false);
     try{
       const {downloadComparisonImage}=await import("./guestPrecheckReceipt");
       await downloadComparisonImage({description,numberLabel,ending:check.ending,at:check.at,locale,title,disclaimer});
-      setNotice("saved");
-    }catch{setNotice("failed");}finally{setExporting(false);}
+      notifySuccess(t("เตรียมรูปผลการเทียบให้ดาวน์โหลดแล้ว","Your result image is ready to download."));
+    }catch{setExportFailed(true);}finally{setExporting(false);}
   }
   async function shareProperty(){
     const url=new URL(publicVillaHref(property.qr,property.name),window.location.origin).href;
-    setNotice(null);setCopyLink("");
-    if(navigator.share){
-      try{await navigator.share({title:name,url});return;}catch(e){if(e instanceof Error&&e.name==="AbortError")return;}
-    }
-    try{await navigator.clipboard.writeText(url);setNotice("copied");}
-    catch{setCopyLink(url);}
+    setCopyLink("");
+    const outcome=await sharePublicLink(url,name);
+    if(outcome==="copied")notifySuccess(t("คัดลอกลิงก์หน้าที่พักแล้ว","Property link copied."));
+    if(outcome==="manual")setCopyLink(url);
   }
   return <section className={`guest-precheck guest-check-result guest-check-${outcome.toLowerCase()}`} aria-labelledby={id}>
     <header className="guest-check-top"><button className="guest-check-back" aria-label={t("กลับไปกรอกข้อมูล","Back to the comparison form")} onClick={()=>edit(kind)}><CheckIcon name="close"/></button><span>{t("ผลการเทียบ","Comparison result")}</span></header>
@@ -91,7 +92,7 @@ export default function GuestPrecheckResult({check,go,edit}: {
       :<><button type="button" className="guest-check-primary" onClick={()=>edit(nextKind)}>{account?t("เทียบด้วยเบอร์โทรแทน","Compare a phone number instead"):t("เทียบด้วยเลขบัญชีแทน","Compare an account number instead")}</button>
         <button type="button" className="guest-check-secondary" onClick={()=>void shareProperty()}>{t("ส่งลิงก์หน้าที่พัก","Share the property link")}</button></>}
       {copyLink&&<label className="guest-check-copy">{t("คัดลอกลิงก์นี้เพื่อส่งให้ที่พัก","Copy this link to share with the property")}<input className="standalone-field" readOnly value={copyLink} onFocus={e=>e.currentTarget.select()}/></label>}
-      {notice&&<p role="status">{notice==="copied"?t("คัดลอกลิงก์หน้าที่พักแล้ว","Property link copied."):notice==="saved"?t("เตรียมรูปผลการเทียบให้ดาวน์โหลดแล้ว","Your result image is ready to download."):t("บันทึกรูปไม่ได้ กรุณาลองอีกครั้ง","Unable to save the image. Please try again.")}</p>}
+      {exportFailed&&<p role="alert">{t("บันทึกรูปไม่ได้ กรุณาลองอีกครั้ง","Unable to save the image. Please try again.")}</p>}
       <button type="button" className="guest-check-link" onClick={()=>go("login","precheck:"+property.qr)}>{t("เข้าสู่ระบบเพื่อตรวจอีกครั้งและเก็บประวัติ","Sign in to check again and save your history")}</button>
     </div>
   </section>;

@@ -48,7 +48,7 @@ function PropertyCard({villa, onCoverSettled}: {villa: PublicDirectoryVilla; onC
           <div><dt>{en ? "Bedrooms" : "ห้องนอน"}</dt><dd>{propertyCount(villa.bedrooms, "rooms", locale)}</dd></div>
           <div><dt>{en ? "Bathrooms" : "ห้องน้ำ"}</dt><dd>{propertyCount(villa.bathrooms, "rooms", locale)}</dd></div>
         </dl>
-        {!villa.isDemo && <PropertyTrust compact summary={villa.trustSummary}/>}
+        {!villa.isDemo && <PropertyTrust variant="compact" summary={villa.trustSummary}/>}
         <div className="home-property-card-foot">
           {hasUpdated && <time dateTime={villa.updated!}>{en ? "Updated" : "อัปเดต"} {updated!.toLocaleDateString(en ? "en-GB" : "th-TH",
             {timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "2-digit"})}</time>}

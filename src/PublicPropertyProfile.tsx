@@ -11,6 +11,8 @@ import PropertyTrust, {type TrustSummary} from "./PropertyTrust";
 import Reviews from "./Reviews";
 import {propertyName} from "./propertyNames";
 import {useUiLanguage} from "./uiLanguage";
+import {sharePublicLink} from "./sharePublicLink";
+import {useSuccessToast} from "./FeedbackToast";
 
 export type VerificationVilla = Pick<PublicVillaFacts,"province"> & Partial<Omit<PublicVillaFacts,"province">> & {
   name: string; nameEn?: string; villaId?: string; merchantName?:string;
@@ -48,12 +50,13 @@ function validDate(value?:string|null):value is string {
 export default function PublicPropertyProfile({villa,loading,error,reference,go,onBack,onRetry,preview=false}:Props) {
   const {locale}=useUiLanguage(), en=locale==="en";
   const text=(th:string,english:string)=>en?english:th;
-  const [shareMessage,setShareMessage]=useState("");
+  const notifySuccess=useSuccessToast();
+  const [copyLink,setCopyLink]=useState("");
   const [sheetOpen,setSheetOpen]=useState(false);
   const sheet=useRef<HTMLDialogElement>(null),sheetButton=useRef<HTMLButtonElement>(null),sheetId=useId();
   const contactHeading=useRef<HTMLHeadingElement>(null);
   const ready=Boolean(villa?.name && villa.valid && !loading && !error);
-  useEffect(()=>{setShareMessage("");setSheetOpen(false);},[reference,ready]);
+  useEffect(()=>{setCopyLink("");setSheetOpen(false);},[reference,ready]);
   useEffect(()=>{
     if(!sheetOpen||!sheet.current)return;
     const dialog=sheet.current,wide=window.matchMedia("(min-width: 761px)");
@@ -71,13 +74,10 @@ export default function PublicPropertyProfile({villa,loading,error,reference,go,
   async function share() {
     const url=new URL(window.location.href);
     url.searchParams.delete("from");
-    try {
-      if(navigator.share){await navigator.share({title:name,url:url.href});return;}
-      await navigator.clipboard.writeText(url.href);
-      setShareMessage(text("คัดลอกลิงก์แล้ว","Link copied"));
-    } catch(failure) {
-      if(!(failure instanceof DOMException&&failure.name==="AbortError"))setShareMessage(text("คัดลอกลิงก์จากแถบที่อยู่ได้","Copy the link from the address bar"));
-    }
+    setCopyLink("");
+    const outcome=await sharePublicLink(url.href,name);
+    if(outcome==="copied")notifySuccess(text("คัดลอกลิงก์แล้ว","Link copied"));
+    if(outcome==="manual")setCopyLink(url.href);
   }
   const facts=(["guestCapacity","bedrooms","bathrooms"] as const).flatMap(key=>{
     const value=villa?.[key]===undefined?villa?.propertyDetails?.[key]:villa[key];
@@ -89,9 +89,6 @@ export default function PublicPropertyProfile({villa,loading,error,reference,go,
   const verified=summary?[summary.qr,summary.bank,summary.owner].filter(item=>item?.status==="VERIFIED").length:null;
   const total=verified===null?text("ยังไม่มีผลตรวจ","No recorded checks"):text(`ยืนยันแล้ว ${verified} จาก 3`,`${verified} of 3 verified`);
   const bank=summary?.bank?.status;
-  const bankLabel=bank==="VERIFIED"?text("ยืนยันบัญชีแล้ว","Account verified"):
-    bank==="REGISTERED"||bank==="PENDING"?text("บัญชีรอยืนยัน","Account awaiting review"):bank==="INACTIVE"?text("บัญชีไม่พร้อมใช้งาน","Account inactive"):text("ไม่มีผลยืนยันบัญชี","No verified account");
-  const qrLabel=summary?.qr?.status==="VERIFIED"?text("QR ใช้งานได้","QR active"):summary?.qr?.status==="INACTIVE"?text("QR ใช้ไม่ได้","QR inactive"):"";
   const qrCheckedAt=summary?.qr?.checkedAt;
   const sameReview=validDate(villa?.reviewedAt)&&validDate(qrCheckedAt)&&Date.parse(villa.reviewedAt)===Date.parse(qrCheckedAt);
   const events=[
@@ -108,9 +105,9 @@ export default function PublicPropertyProfile({villa,loading,error,reference,go,
   const hasBankEvidence=bank==="VERIFIED"||bank==="REGISTERED"||bank==="PENDING"||Boolean(villa?.maskedBankAccount);
   const hidden=text("ปกปิด","Hidden"),unavailable=text("ไม่มีข้อมูลเปิดเผย","No public information");
   const contact=ready ? villa?.bookingContact : undefined;
-  const proof=()=> <div className="vc-proof-frame" data-coverage={verified===3?"full":verified?"partial":"none"}>
+  const proof=(inSheet=false)=> <div className="vc-proof-frame" data-coverage={verified===3?"full":verified?"partial":"none"}>
     {summary?<PropertyTrust summary={summary}/>:<section className="vc-no-summary"><h2>{text("ผลตรวจก่อนโอน","Verification before payment")}</h2><p>{total}</p></section>}
-    {ready&&<button type="button" className="primary-button vc-profile-compare" onClick={compare}><ProfileIcon name="card"/>{text("เทียบเลขบัญชีที่ได้รับ","Compare the account number")}</button>}
+    {ready&&inSheet&&<button type="button" className="primary-button vc-profile-compare" onClick={compare}><ProfileIcon name="card"/>{text("เทียบเลขบัญชีที่ได้รับ","Compare the account number")}</button>}
     <div className="vc-proof-links"><button type="button" onClick={()=>visit("verification-standard")}>{text("ผลตรวจหมายถึงอะไร","What the checks mean")}</button>
       {ready&&<button type="button" onClick={()=>visit("villa-report",reference)}>{text("แจ้งปัญหาเกี่ยวกับที่พักนี้","Report a problem with this property")}</button>}</div>
     {ready&&<p className="vc-proof-note"><ProfileIcon name="shield"/>{text("เทียบเลขบัญชีที่ได้รับกับทะเบียนก่อนโอน การจองและชำระเงินติดต่อที่พักโดยตรง","Compare the account number before transferring. Book and pay directly with the property.")}</p>}
@@ -118,30 +115,40 @@ export default function PublicPropertyProfile({villa,loading,error,reference,go,
     {validDate(villa?.expires)&&<p className="vc-proof-ref">{text("วันสิ้นสุดสถานะปัจจุบัน","Current status expires")} <time dateTime={villa.expires}>{dateLabel(villa.expires)}</time></p>}
   </div>;
 
-  return <main className="page-bg vc-property-page">
+  return <main className="page-bg vc-property-page" data-qr-entry={qrEntry||undefined}>
     <div className="container merchant-verification vc-property-profile">
       {official&&<p className="vc-official-qr"><ProfileIcon name="shield"/><span>{text("QR ทางการของ VillaCheck","Official VillaCheck QR")}{validDate(villa?.expires)&&<> · {text("ใช้งานได้ถึง","Valid through")} <time dateTime={villa.expires}>{dateLabel(villa.expires)}</time></>}</span></p>}
       <nav className="vc-profile-crumb" aria-label={text("เส้นทางหน้าโปรไฟล์","Property navigation")}>
         <button type="button" className="vc-property-path" onClick={onBack}><ProfileIcon name="back"/>{text("กลับไปผลค้นหา","Back to search results")}</button>
         {ready&&<span>{text("ทะเบียนที่พัก","Property registry")}{province&&" / "+province}</span>}
       </nav>
-      <header className="vc-property-heading"><div>
+      <header className="vc-property-heading">
         <h1>{loading?text("โปรไฟล์ที่พัก","Property profile"):ready?name:!error&&villa?text("QR นี้ยังใช้ตรวจที่พักไม่ได้","This property QR is inactive"):text("เปิดข้อมูลที่พักไม่ได้","Property details unavailable")}</h1>
         {ready&&alternate&&alternate!==name&&<p className="vc-profile-alternate">{alternate}</p>}
         {ready&&(province||facts.length>0)&&<ul className="vc-profile-facts" aria-label={text("ข้อมูลที่พัก","Property facts")}>
           {province&&<li><ProfileIcon name="pin"/>{province}</li>}{facts.map(f=><li key={f.key}><ProfileIcon name={f.key}/>{f.label}</li>)}
         </ul>}
-      </div>
-        {ready&&villa&&<div className="vc-property-actions">
+      </header>
+      {ready&&<div className="vc-property-overview">
+        <PropertyTrust variant="overview" summary={summary}/>
+        <button type="button" className="primary-button vc-overview-compare" onClick={compare}>
+          <ProfileIcon name="card"/>{text("เทียบเลขบัญชีที่ได้รับ","Compare the account number")}
+        </button>
+      </div>}
+      {ready&&villa&&<div className="vc-property-actions">
           {contact&&<button type="button" onClick={()=>{
             contactHeading.current?.focus({preventScroll:true});
             contactHeading.current?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
           }}><Icon name="phone" size={17}/>{text("ติดต่อที่พัก","Contact property")}</button>}
           <a href={`https://www.google.com/maps/search/?${new URLSearchParams({api:"1",query:`${villa.name} ${villa.province}`})}`} target="_blank" rel="noopener noreferrer"><ProfileIcon name="map"/>{text("แผนที่","Map")}</a>
           <button type="button" disabled={preview} onClick={()=>void share()}><ProfileIcon name="share"/>{text("แชร์","Share")}</button>
-          {shareMessage&&<span role="status">{shareMessage}</span>}
+          {copyLink&&<div className="vc-profile-copy">
+            <label>{text("คัดลอกลิงก์ที่พัก","Copy property link")}
+              <input type="url" readOnly value={copyLink} onFocus={event=>event.currentTarget.select()}/>
+            </label>
+            <p role="status">{text("คัดลอกอัตโนมัติไม่ได้ คุณคัดลอกลิงก์จากช่องนี้ได้","Automatic copying is unavailable. You can copy the link from this field.")}</p>
+          </div>}
         </div>}
-      </header>
       {loading&&<div className="vc-data-wait"><RouteFeedback variant="public" title={text("กำลังโหลดข้อมูลที่พัก…","Loading property details…")}/></div>}
       {error&&<section role="alert"><p>{text("ตรวจสอบลิงก์หรือ QR ที่ได้รับ แล้วลองเปิดข้อมูลอีกครั้ง","Check the property link or QR and try again.")}</p><button className="outline-button" onClick={onRetry}>{text("ลองอีกครั้ง","Try again")}</button></section>}
       {ready&&villa&&<div className="vc-profile-gallery" onClick={event=>{
@@ -176,12 +183,12 @@ export default function PublicPropertyProfile({villa,loading,error,reference,go,
     {ready&&<div className="vc-property-mobile-action">
       <button ref={sheetButton} type="button" className="vc-mobile-status" aria-haspopup="dialog" aria-expanded={sheetOpen} aria-controls={sheetOpen?sheetId:undefined}
         aria-label={text("ดูผลตรวจก่อนโอน","View verification results")+" · "+total} onClick={()=>setSheetOpen(true)}>
-        <strong>{total}</strong><small>{[qrLabel,bankLabel].filter(Boolean).join(" · ")}</small>
+        <strong>{text("ดูผลตรวจ","View checks")}</strong><small>{total}</small>
       </button><button type="button" className="primary-button" onClick={compare}>{text("เทียบเลขบัญชี","Compare account")}</button>
     </div>}
     {sheetOpen&&ready&&<dialog id={sheetId} ref={sheet} className="vc-profile-sheet" aria-label={text("ผลตรวจก่อนโอน","Verification before payment")}
       onClick={e=>{if(e.target===e.currentTarget)sheet.current?.close();}} onClose={()=>{setSheetOpen(false);sheetButton.current?.focus({preventScroll:true});}}>
-      <div className="vc-sheet-content"><button type="button" className="vc-sheet-close" aria-label={text("ปิดผลตรวจ","Close verification")} onClick={()=>sheet.current?.close()}><ProfileIcon name="close"/></button>{proof()}</div>
+      <div className="vc-sheet-content"><button type="button" className="vc-sheet-close" aria-label={text("ปิดผลตรวจ","Close verification")} onClick={()=>sheet.current?.close()}><ProfileIcon name="close"/></button>{proof(true)}</div>
     </dialog>}
   </main>;
 }

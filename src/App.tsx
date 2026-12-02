@@ -7,6 +7,7 @@ import {decodeQrImage} from "./decodeQrImage";
 import LocaleValidation from "./LocaleValidation";
 import {BusinessReadinessProvider, useReleaseConfiguration} from "./BusinessReadiness";
 import RouteFeedback, {routeFeedbackVariant} from "./RouteFeedback";
+import {FeedbackToastProvider} from "./FeedbackToast";
 import {uiText,getLocale} from "./uiLanguage";
 import {propertyCount} from "./propertyFacts";
 import {propertyName} from "./propertyNames";
@@ -63,14 +64,16 @@ function Badge({ pending = false, children = "ตรวจสอบข้อม�
 
 type DirectoryVilla = Omit<PublicDirectoryVilla,"updated"> & {updated:string;status:string};
 
-function VillaCard({villa,href,preview=false}: {villa:DirectoryVilla;href:string;preview?:boolean}) {
+function VillaCard({villa,href,preview=false,loading}: {
+  villa:DirectoryVilla;href:string;preview?:boolean;loading:"eager"|"lazy";
+}) {
   const name=propertyName(villa,getLocale());
   return <a className="villa-card" href={href} aria-label={uiText(`ดูรายละเอียดที่พัก ${name}`)} onClick={preview ? event=>event.preventDefault() : undefined}>
-    <div className="card-image"><DemoPhoto demo={villa.demoImage} src={villa.photoUrl} alt={uiText(`ภาพ ${name}`)} />{villa.isDemo&&<Badge pending>{uiText("ข้อมูลสาธิต · ไม่ใช่ผลตรวจที่พักจริง")}</Badge>}</div>
+    <div className="card-image"><DemoPhoto demo={villa.demoImage} src={villa.photoUrl} loading={loading} decoding="async" alt={uiText(`ภาพ ${name}`)} />{villa.isDemo&&<Badge pending>{uiText("ข้อมูลสาธิต · ไม่ใช่ผลตรวจที่พักจริง")}</Badge>}</div>
     <div className="card-body">
       <h3>{name}</h3>{villa.isDemo&&<small>{uiText("ข้อมูลสาธิต · ไม่ใช่ที่พักจริงสำหรับจอง")}</small>}{!villa.isDemo && villa.premiumBanner && <small>{getLocale()==="en"?"Premium package":"แพ็กเกจ Premium"}</small>}
       <div className="villa-meta"><span><Icon name="pin" size={17} />{provinceName(villa.province,getLocale())}</span><span><Icon name="users" size={17} />{propertyCount(villa.guestCapacity,"guests",getLocale())}</span></div>
-      {!villa.isDemo&&<PropertyTrust compact summary={villa.trustSummary}/>}
+      {!villa.isDemo&&<PropertyTrust variant="compact" summary={villa.trustSummary}/>}
       <div className="card-foot"><span><Icon name="clock" size={15} />{uiText("อัปเดตล่าสุด ")}{villa.updated}</span><span className="card-link-indicator" aria-hidden="true"><Icon name="arrow" size={18} /></span></div>
     </div>
   </a>;
@@ -113,7 +116,9 @@ function Directory({ preview = false }: { preview?: boolean }) {
     </form>
     <section className="container directory-results">
       <div className="results-head"><div><h2 ref={resultsHeading} tabIndex={-1}>{getLocale()==="en"?"Property search results":"ผลการค้นหาที่พัก"}</h2>{!directoryLoading&&!directoryError&&<p>{uiText("แสดง ")}{filtered.length}{uiText(" รายการ")}</p>}</div><select aria-label={uiText("เรียงลำดับ")} value={sort} onChange={e=>changeFilters({sort:e.target.value})}><option value="ล่าสุด">{uiText("อัปเดตล่าสุด")}</option><option value={"A–Z"}>A–Z</option></select></div>
-      {directoryLoading ? <div className="villa-grid directory-grid vc-delay-grid vc-data-wait" role="status" aria-label={en?"Loading properties":"กำลังโหลดที่พัก"}>{[0,1,2].map(i=><div className="vc-v2-directory-skeleton" key={i} aria-hidden="true"/>)}</div> : directoryError ? <div className="empty-results"><p role="alert">{en?"Could not load the property list":"โหลดรายชื่อที่พักไม่สำเร็จ"}</p><button className="outline-button" onClick={()=>setDirectoryRefresh(n=>n+1)}>{uiText("ลองอีกครั้ง")}</button></div> : filtered.length ? <div className="villa-grid directory-grid">{filtered.map(v => <div key={v.qr}><VillaCard villa={v} href={publicVillaHref(v.qr,v.nameEn||v.name,searchHref)} preview={preview} /></div>)}</div> : <div className="empty-results vc-v2-directory-empty"><strong>{en?"No matching property in the registry":"ไม่พบที่พักที่ตรงกับการค้นหา"}</strong><ul><li>{en?"Try the name in Thai or English, or clear the filters.":"ลองชื่อภาษาไทยหรืออังกฤษ หรือล้างตัวกรอง"}</li><li>{en?"Ask for the property's VillaCheck QR and scan it.":"ขอ QR ของที่พักแล้วลองสแกน"}</li><li>{en?"Confirm the official booking contact before paying.":"ยืนยันช่องทางจองทางการก่อนโอนมัดจำ"}</li></ul><div className="vc-v2-directory-empty-actions"><button className="outline-button" onClick={()=>changeFilters(readPropertySearch())}>{uiText("ล้างตัวกรอง")}</button><a href="/#page=scan">{en?"Scan QR":"สแกน QR"}</a><a href="/#page=owner-guide">{en?"Register a property":"แนะนำที่พักให้ลงทะเบียน"}</a></div></div>}
+      <div className="directory-results-content" data-ready={!directoryLoading&&!directoryError||undefined}>
+      {directoryLoading ? <div className="villa-grid directory-grid vc-delay-grid vc-data-wait" role="status" aria-label={en?"Loading properties":"กำลังโหลดที่พัก"}>{[0,1,2].map(i=><div className="vc-v2-directory-skeleton" key={i} aria-hidden="true"/>)}</div> : directoryError ? <div className="empty-results"><p role="alert">{en?"Could not load the property list":"โหลดรายชื่อที่พักไม่สำเร็จ"}</p><button className="outline-button" onClick={()=>setDirectoryRefresh(n=>n+1)}>{uiText("ลองอีกครั้ง")}</button></div> : filtered.length ? <div className="villa-grid directory-grid">{filtered.map((v,index) => <div key={v.qr}><VillaCard villa={v} loading={index<2?"eager":"lazy"} href={publicVillaHref(v.qr,v.nameEn||v.name,searchHref)} preview={preview} /></div>)}</div> : <div className="empty-results vc-v2-directory-empty"><strong>{en?"No matching property in the registry":"ไม่พบที่พักที่ตรงกับการค้นหา"}</strong><ul><li>{en?"Try the name in Thai or English, or clear the filters.":"ลองชื่อภาษาไทยหรืออังกฤษ หรือล้างตัวกรอง"}</li><li>{en?"Ask for the property's VillaCheck QR and scan it.":"ขอ QR ของที่พักแล้วลองสแกน"}</li><li>{en?"Confirm the official booking contact before paying.":"ยืนยันช่องทางจองทางการก่อนโอนมัดจำ"}</li></ul><div className="vc-v2-directory-empty-actions"><button className="outline-button" onClick={()=>changeFilters(readPropertySearch())}>{uiText("ล้างตัวกรอง")}</button><a href="/#page=scan">{en?"Scan QR":"สแกน QR"}</a><a href="/#page=owner-guide">{en?"Register a property":"แนะนำที่พักให้ลงทะเบียน"}</a></div></div>}
+      </div>
     </section>
   </main>;
 }
@@ -122,10 +127,9 @@ function ScanQr({ go, onVerified,preview=false }: { go: (p: Page, item?: string)
   const t=useCopy();
   const {locale}=usePublicLanguage();
   const copy=(thai:string,english:string)=>locale==="en"?english:thai;
-  const [scanState, setScanState] = useState<"idle" | "requesting" | "scanning" | "loading" | "success">("idle");
+  const [scanState, setScanState] = useState<"idle" | "requesting" | "scanning" | "loading">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [pastedReference, setPastedReference] = useState("");
-  const [scannedReference, setScannedReference] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
@@ -133,7 +137,7 @@ function ScanQr({ go, onVerified,preview=false }: { go: (p: Page, item?: string)
   const readerRef = useRef<BrowserQRCodeReader | null>(null);
   const cameraRequest = useRef(0);
   const cameraActive = scanState === "requesting" || scanState === "scanning";
-  const busy = scanState === "requesting" || scanState === "loading" || scanState === "success";
+  const busy = scanState === "requesting" || scanState === "loading";
 
   const stopCamera = () => {
     cameraRequest.current += 1;
@@ -163,9 +167,8 @@ function ScanQr({ go, onVerified,preview=false }: { go: (p: Page, item?: string)
       setScanState("idle");
       return;
     }
-    setScannedReference(code);
     setErrorMessage("");
-    setScanState("success");
+    onVerified(code);
   };
 
   const startCamera = async () => {
@@ -231,13 +234,6 @@ function ScanQr({ go, onVerified,preview=false }: { go: (p: Page, item?: string)
     }
   };
 
-  useEffect(() => {
-    if (scanState === "success") {
-      const resultTimer = window.setTimeout(() => onVerified(scannedReference), 700);
-      return () => window.clearTimeout(resultTimer);
-    }
-  }, [onVerified, scanState, scannedReference]);
-
   useEffect(() => () => stopCamera(), []);
 
   const scanProgress = scanState === "requesting"
@@ -246,9 +242,7 @@ function ScanQr({ go, onVerified,preview=false }: { go: (p: Page, item?: string)
       ? copy("วาง QR ให้อยู่ในกรอบ", "Fit the QR code in the frame")
       : scanState === "loading"
         ? copy("กำลังอ่าน QR จากรูป", "Reading the QR code in your image")
-        : scanState === "success"
-          ? copy("อ่าน QR แล้ว กำลังเปิดข้อมูลที่พัก", "QR code read. Opening the property.")
-          : "";
+        : "";
 
   return <main className="scan-page">
     <div className="verify-top"><div className="container"><HomeLogoLink className="logo-button" onNavigate={()=>{stopCamera();go("home")}} onDark/><button onClick={() => { stopCamera(); go("home"); }}><Icon name="close" />{t("scan.close")}</button></div></div>
@@ -381,7 +375,7 @@ function AppContent() {
     let code = reference.trim();
     try { const url = new URL(code); code = new URLSearchParams(url.hash.slice(1)).get("item") || code; } catch { /* Raw QR reference. */ }
     trackQrScan(code);
-    sessionStorage.setItem("villacheck-scan-reference",code);
+    try {sessionStorage.setItem("villacheck-scan-reference",code);} catch { /* The route carries the reference. */ }
     setQrReference(code);
     go("verify", code);
   };
@@ -455,4 +449,4 @@ function AppContent() {
   return <div className={`app${showPublicHeader?" app-public-header":""}`} style={{"--cms-accent":site.accent} as React.CSSProperties}><LocaleValidation/>{publicHeader}{!isAdminPage&&!isOwnerPage&&!isUserPage&&<DemoNotice/>}{isAdminPage&&page!=="admin-login"?<AdminAccess page={page} go={go}>{staffEditor?content:<PortalShell role="Admin" page={page} go={go}>{content}</PortalShell>}</AdminAccess>:visibleContent}{page==="home"&&<FooterAd/>}{showPublicFooter && <Footer go={go} account={account} unified={unified} home={page==="home"} />}</div>;
 }
 
-export default function App() { return <BusinessReadinessProvider><CmsProvider><AppContent/></CmsProvider></BusinessReadinessProvider>; }
+export default function App() { return <BusinessReadinessProvider><CmsProvider><FeedbackToastProvider><AppContent/></FeedbackToastProvider></CmsProvider></BusinessReadinessProvider>; }

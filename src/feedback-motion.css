@@ -1,0 +1,78 @@
+.vc-toast-region {
+  position: fixed;
+  z-index: 100;
+  inset: auto max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) auto;
+  max-inline-size: min(28rem, calc(100% - 40px));
+  pointer-events: none;
+}
+.vc-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px 16px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 12px;
+  background: var(--ci-navy);
+  color: white;
+  box-shadow: 0 6px 22px rgb(11 31 58 / 20%);
+  font-size: .93rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.vc-toast svg { flex: none; margin-block-start: 2px; color: #a4e7ca; }
+
+.vc-profile-copy { display: grid; gap: 4px; flex-basis: 100%; max-inline-size: 32rem; min-inline-size: 0; }
+.vc-profile-copy label { display: grid; gap: 4px; font-size: .85rem; font-weight: 700; }
+.vc-profile-copy input {
+  width: 100%; min-width: 0; min-height: 44px; padding: 7px 10px;
+  border: 1px solid var(--ci-border); border-radius: 8px;
+  background: var(--ci-paper); color: var(--ci-navy); font: inherit; font-size: 1rem;
+}
+.vc-profile-copy p { margin: 0; color: var(--ci-muted); font-size: .8rem; }
+.vc-document-upload-progress { display: grid; gap: 4px; max-inline-size: 28rem; }
+.vc-document-upload-progress progress { display: block; width: 100%; accent-color: var(--ci-blue); }
+.vc-document-upload-progress p { margin: 0; }
+
+@media (max-width: 760px) {
+  .vc-toast-region {
+    inset-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
+    inset-block-end: max(14px, env(safe-area-inset-bottom));
+    max-inline-size: min(100%, 28rem);
+    margin-inline: auto;
+  }
+  body:has(.vc-property-mobile-action) .vc-toast-region {
+    inset-block-end: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 620px) {
+  .vc-v2-directory .vc-v2-directory-skeleton {
+    display: grid; grid-template-columns: clamp(76px, 25%, 116px) minmax(0, 1fr);
+    gap: 10px; padding: 11px; background: white;
+  }
+  .vc-v2-directory-skeleton::before {
+    content: ""; align-self: start; aspect-ratio: 4 / 3;
+    border-radius: 8px; background: var(--ci-ice);
+  }
+  .vc-v2-directory-skeleton::after {
+    content: "";
+    background: linear-gradient(var(--ci-ice), var(--ci-ice)) 0 4px / 58% 15px no-repeat,
+      linear-gradient(var(--ci-ice), var(--ci-ice)) 0 29px / 44% 10px no-repeat,
+      repeating-linear-gradient(var(--ci-ice) 0 9px, transparent 9px 23px) 0 57px / 100% 69px no-repeat;
+    border-radius: 6px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vc-toast { --vc-enter-distance: 10px; animation: vc-feedback-enter 180ms cubic-bezier(.2,.75,.25,1) both; }
+  .vc-property-page[data-qr-entry] .vc-property-overview,
+  .directory-results-content[data-ready],
+  .vc-code-field {
+    --vc-enter-distance: 5px;
+    animation: vc-feedback-enter 180ms cubic-bezier(.2,.75,.25,1) both;
+  }
+  .villa-gallery-lightbox[open] { animation: vc-feedback-enter 160ms ease-out both; }
+  .home-questions summary > svg { transition: transform 160ms ease-out; }
+}
+@keyframes vc-feedback-enter {
+  from { opacity: 0; translate: 0 var(--vc-enter-distance, 0px); }
+  to { opacity: 1; translate: 0 0; }
+}

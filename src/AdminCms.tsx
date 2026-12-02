@@ -8,6 +8,7 @@ import {uiText} from "./uiLanguage";
 import {usePublicLanguage} from "./publicLanguage";
 import {translateMenu} from "./menuLanguage";
 import {notifyCmsPublished} from "./cms-publish-sync";
+import {useSuccessToast} from "./FeedbackToast";
 import CmsIntroBannerEditor from "./CmsIntroBannerEditor";
 import CmsChangeHistory from "./CmsChangeHistory";
 import Advertising,{type Ad,type AdvertisingEditorHandle} from "./Advertising";
@@ -207,6 +208,7 @@ export default function AdminCms({
 }) {
   const {confirm,dialog}=useConfirmDialog();
   const {locale}=usePublicLanguage();
+  const notifySuccess=useSuccessToast();
   const menuText=(value:string)=>translateMenu(value,locale);
   const [state, setState] = useState<CmsState | null>(null),
     [content, setContent] = useState<CmsContent | null>(null),
@@ -280,6 +282,7 @@ export default function AdminCms({
     if (!state || !content) return
     setBusy(true)
     setError("")
+    setMessage("")
     try {
       const r = await api<CmsState>(`/admin/cms/${action}`, {
         revision: state.draft.revision,
@@ -291,11 +294,13 @@ export default function AdminCms({
       })
       accept(r)
       if(action==="publish")notifyCmsPublished()
-      setMessage(
-        action === "publish" ? "เผยแพร่สำเร็จแล้ว เว็บไซต์แสดงข้อมูลเวอร์ชันล่าสุด" : action === "restore"
-            ? "คืนเวอร์ชันเป็นร่างแล้ว ตรวจ Preview และเผยแพร่เมื่อพร้อม"
-            : "บันทึกร่างแล้ว เว็บจริงยังไม่เปลี่ยน",
-      )
+      const notices={
+        save:{th:"บันทึกร่างแล้ว",en:"Draft saved."},
+        publish:{th:"เผยแพร่เว็บไซต์แล้ว",en:"Website published."},
+        restore:{th:"คืนเวอร์ชันเป็นร่างแล้ว",en:"Version restored as a draft."},
+      }
+      notifySuccess(notices[action][locale])
+      if(action==="restore")setMessage(locale==="en"?"Review the preview and publish when ready.":"ตรวจ Preview และเผยแพร่เมื่อพร้อม")
 
     } catch (e) {
       setError(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ")
@@ -362,7 +367,7 @@ export default function AdminCms({
       ) : (
         <>
           <div className="cms-toolbar cms-workflow-toolbar">
-            <div className="cms-workflow-status"><strong className={"cms-status-badge "+(dirty?"is-dirty":state.draft.revision!==state.published.revision?"is-draft":"is-published")} role="status">{uiText(dirty?"มีการแก้ไขที่ยังไม่บันทึก":state.draft.revision!==state.published.revision?"มีร่างรอเผยแพร่":"เผยแพร่ล่าสุดแล้ว")}</strong>
+            <div className="cms-workflow-status"><strong className={"cms-status-badge "+(dirty?"is-dirty":state.draft.revision!==state.published.revision?"is-draft":"is-published")}>{uiText(dirty?"มีการแก้ไขที่ยังไม่บันทึก":state.draft.revision!==state.published.revision?"มีร่างรอเผยแพร่":"เผยแพร่ล่าสุดแล้ว")}</strong>
             <small>{uiText(dirty?"บันทึกร่างก่อนจึงจะเผยแพร่ได้":"Preview เพื่อตรวจหน้าเว็บก่อนเผยแพร่")}</small></div>
             <div className="button-row">
               <button

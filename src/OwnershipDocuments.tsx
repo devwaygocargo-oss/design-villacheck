@@ -97,8 +97,15 @@ export default function OwnershipDocuments({villaId,admin=false,onChanged,onBusy
   <h2 id={`ownership-documents-${villaId}`}>{translateSystem('เอกสารประกอบการตรวจสอบ')}</h2>
   {admin ? state&&<p role="status">{copy('เอกสารรอตรวจรายฉบับ','Documents awaiting individual review')} <strong>{formatNumber(pending.length)}</strong></p> : <p>{translateSystem('เอกสารที่ใช้งาน')} {state?formatNumber(state.counts?.documents??documents.length):'…'}/10 {translateSystem('ไฟล์')} · {translateSystem('ประวัติฉบับเก่ายังคงอยู่')}</p>}
   <p>{translateSystem('เอกสารส่วนบุคคลเปิดได้เฉพาะเจ้าของบัญชีและผู้ดูแลที่มีสิทธิ์')} {translateSystem('การติดต่อทางโทรศัพท์ไม่ใช่การอนุมัติกรรมสิทธิ์')}</p>
-  {busy&&<progress aria-label={translateSystem('กำลังบันทึกเอกสาร')}/>}
-  {busy&&uploadProgress&&<p role="status">{copy('กำลังอัปโหลด','Uploading')} {uploadProgress.done}/{uploadProgress.total}</p>}
+  {busy&&(uploadProgress
+    ? <div className="vc-document-upload-progress">
+      <progress aria-label={copy('เอกสารที่อัปโหลดแล้ว','Documents uploaded')} max={uploadProgress.total} value={uploadProgress.done}/>
+      <p role="status">{uploadProgress.done===uploadProgress.total
+        ? copy('กำลังอัปเดตรายการเอกสาร…','Updating the document list…')
+        : copy('อัปโหลดแล้ว '+formatNumber(uploadProgress.done)+' จาก '+formatNumber(uploadProgress.total)+' ไฟล์',
+          formatNumber(uploadProgress.done)+' of '+formatNumber(uploadProgress.total)+' files uploaded')}</p>
+    </div>
+    : <progress aria-label={translateSystem('กำลังบันทึกเอกสาร')}/>)}
   {uploadMessage&&<p role="status">{uploadMessage}</p>}
   {loading&&<p role="status">{translateSystem('กำลังโหลดเอกสาร…')}</p>}
   {error&&<div role="alert"><p>{error}</p><button type="button" className="outline-button" disabled={busy||loading} onClick={()=>{setLoading(true);void load().catch(e=>{setError(e instanceof Error?e.message:translateSystem('โหลดเอกสารไม่สำเร็จ'));setLoading(false)})}}>{translateSystem('ลองใหม่')}</button></div>}

@@ -9,7 +9,7 @@ import AccountSecurity from "./AccountSecurity"
 import OtpLogin from "./OtpLogin"
 import SocialLogin from "./SocialLogin";
 import HomeLogoLink from "./HomeLogoLink";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, currentAccount, ApiError } from "./api";
 import { PortalShell, type Page } from "./prototype";
 
@@ -17,9 +17,36 @@ export { SocialLogin };
 
 export function UserRegistration({ go, reference }: { go: (page: Page, item?: string) => void; reference: string }) {
   const {locale}=usePublicLanguage(),en=locale==="en";
-  const destination = publicLoginReturn(reference);
-  const afterRegistration = () => go(destination.page, destination.item);
-  return <main className="auth-page"><div className="auth-card"><HomeLogoLink className="flow-brand" onNavigate={()=>go("home")}/><button className="text-button" onClick={() => go("login", reference)}>{en?"← Sign in":"← เข้าสู่ระบบ"}</button><span className="kicker">VILLACHECK / USER ACCOUNT</span><h1>{en?"Create user account":"สร้างบัญชีผู้ใช้"}</h1><p>{en?"Enter your name, email and password to get started.":"กรอกชื่อ อีเมล และรหัสผ่าน เพื่อเริ่มใช้งาน"}</p><PasswordSignup onAuthenticated={afterRegistration}/><section className="registration-other-methods"><h2>{en?"Or continue with a one-time code":"หรือใช้รหัสผ่านครั้งเดียว"}</h2><OtpLogin accountType="user" onAuthenticated={afterRegistration}/><SocialLogin accountType="user" reference={reference}/></section></div></main>;
+  const [method,setMethod]=useState<"password"|"otp">("password");
+  const methodName=useId();
+  const destination=publicLoginReturn(reference);
+  const afterRegistration=()=>go(destination.page,destination.item);
+
+  return <main className="auth-page registration-page">
+    <div className="auth-card">
+      <HomeLogoLink className="flow-brand" onNavigate={()=>go("home")}/>
+      <button type="button" className="text-button" onClick={()=>go("login",reference)}>{en?"← Sign in":"← เข้าสู่ระบบ"}</button>
+      <h1>{en?"Get started with VillaCheck":"เริ่มใช้งาน VillaCheck"}</h1>
+      <fieldset className="registration-methods">
+        <legend>{en?"Choose how to continue":"เลือกวิธีเข้าใช้งาน"}</legend>
+        <label>
+          <input type="radio" name={methodName} value="password" checked={method==="password"} onChange={()=>setMethod("password")}/>
+          <span>{en?"Create an account":"สร้างบัญชีด้วยรหัสผ่าน"}</span>
+        </label>
+        <label>
+          <input type="radio" name={methodName} value="otp" checked={method==="otp"} onChange={()=>setMethod("otp")}/>
+          <span>{en?"Sign in with OTP":"เข้าใช้ด้วย OTP"}</span>
+        </label>
+      </fieldset>
+      <div className="registration-panel" hidden={method!=="password"}>
+        <PasswordSignup onAuthenticated={afterRegistration}/>
+      </div>
+      <div className="registration-panel" hidden={method!=="otp"}>
+        <OtpLogin accountType="user" onAuthenticated={afterRegistration}/>
+      </div>
+      <SocialLogin accountType="user" reference={reference}/>
+    </div>
+  </main>;
 }
 
 export function UserProfile({go}:{go:(page:Page)=>void}) {

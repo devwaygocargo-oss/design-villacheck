@@ -42,11 +42,11 @@ export default function HomeShortcuts({go, onSearch, provinces, searchId}: Props
   return <div className="home-control-panel">
       <form className="home-lookup" role="search" onSubmit={submit}>
         <div className="home-lookup-field">
-          <label htmlFor={searchId}>{en ? "Property name or VillaCheck link" : "ชื่อที่พักหรือลิงก์ VillaCheck"}</label>
+          <label htmlFor={searchId}>{en ? "Property name, link or QR code" : "ชื่อที่พัก ลิงก์ หรือรหัส QR"}</label>
           <div><Icon name="search" size={19}/>
           <input id={searchId} type="search" ref={input} value={query} maxLength={1000} autoComplete="off" enterKeyHint="search"
             aria-invalid={invalidLink || undefined} aria-describedby={invalidLink ? fieldId + "-error" : undefined}
-            placeholder={en ? "Name, link or QR code" : "ชื่อที่พัก ลิงก์ หรือรหัส QR"}
+            placeholder={en ? "Enter a name or paste a link" : "พิมพ์ชื่อหรือวางลิงก์"}
             onChange={event => {setQuery(event.target.value); setInvalidLink(false);}}/>
           </div>
         </div>
@@ -64,7 +64,7 @@ export default function HomeShortcuts({go, onSearch, provinces, searchId}: Props
           ? "This link or code could not be read. Copy the full VillaCheck link or scan the original QR image."
           : "อ่านลิงก์หรือรหัสนี้ไม่ได้ ลองคัดลอกลิงก์ VillaCheck ให้ครบ หรือสแกนจากรูป QR ต้นฉบับ"}</p>}
       </form>
-      <nav className="home-quick-actions" aria-label={en ? "More ways to check" : "วิธีตรวจสอบเพิ่มเติม"}>
+      <nav className="home-quick-actions" aria-label={en ? "Check a QR image or receiving details" : "ตรวจรูป QR หรือข้อมูลผู้รับเงิน"}>
         <a href="/#page=scan"><span className="home-route-icon"><Icon name="scan" size={23}/></span><span>{en ? "Scan a QR image" : "สแกนจากรูป QR"}</span><Icon name="chevron-right" size={15}/></a>
         <a href="/#page=user-precheck"><span className="home-route-icon"><Icon name="card" size={23}/></span><span>{en ? "Compare account or phone" : "เทียบเลขบัญชีหรือเบอร์โทร"}</span><Icon name="chevron-right" size={15}/></a>
       </nav>

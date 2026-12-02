@@ -8,6 +8,7 @@ import Icon from "./Icon";
 import OwnerVerification from "./OwnerVerification";
 import VillaPagination from "./VillaPagination";
 import { usePackages } from "./packagePlans";
+import {useSuccessToast} from "./FeedbackToast";
 
 function queueSelection() {
   const params=new URLSearchParams(typeof window==="undefined"?"":window.location.hash.slice(1));
@@ -17,6 +18,7 @@ function queueSelection() {
 
 export default function AdminPendingVillas({go,ownerVerification=false}:{go:(page:Page,item?:string)=>void;ownerVerification?:boolean}) {
   const {locale}=useUiLanguage();
+  const notifySuccess=useSuccessToast();
   const copy=(th:string,en:string)=>locale==="en"?en:th;
   const [permissions,setPermissions]=useState<string[]>([]);
   const {plans,error:packageError}=usePackages(permissions.includes("packages.configure"));
@@ -94,7 +96,10 @@ export default function AdminPendingVillas({go,ownerVerification=false}:{go:(pag
     try{await currentAccount();const result=await api<{villas:MerchantVilla[]}>(`/villas/${villa.id}/review`,{status,reason,verificationLevel:level,expectedReviewId:villa.reviewRequest?.id??null});
       const remaining=result.villas.filter(v=>!v.archived&&v.status==="pending");
       if(!remaining.some(v=>v.id===villa.id)){const index=visible.findIndex(v=>v.id===villa.id),next=visible[index+1]||visible[index-1];changeSelection(next?.id||"");}
-      setVillas(remaining);setMessage(status==="approved"?`อนุมัติ ${villa.name} แล้ว`:`บันทึกผลตรวจสอบ ${villa.name} แล้ว`);
+      setVillas(remaining);
+      if(status==="approved")notifySuccess(copy("อนุมัติ "+villa.name+" แล้ว",villa.name+" approved."));
+      if(status==="changes")notifySuccess(copy("ส่ง "+villa.name+" กลับให้แก้ไขแล้ว","Changes requested for "+villa.name+"."));
+      if(status==="rejected")notifySuccess(copy("บันทึกผลไม่อนุมัติ "+villa.name+" แล้ว","Rejection recorded for "+villa.name+"."));
     }catch(e){setMessage(e instanceof Error?e.message:"บันทึกผลตรวจสอบไม่สำเร็จ");}
     finally{working.current=false;setBusy(false);}
   };
@@ -160,7 +165,7 @@ export default function AdminPendingVillas({go,ownerVerification=false}:{go:(pag
         <p>{copy("ที่พักที่เลือกไม่ได้อยู่ในคิวรอตรวจแล้ว","This property is no longer in the pending queue.")}</p>
         <button type="button" className="outline-button" disabled={locked} onClick={()=>changeSelection("")}>{copy("ดูงานค้างที่เหลือ","View remaining work")}</button>
       </div>}
-      {message&&!selectedVilla&&<p role="status" className="form-message">{uiText(message)}</p>}
+      {message&&!selectedVilla&&<p role="alert" className="form-message">{uiText(message)}</p>}
       {selectedVilla&&<PendingVilla key={`${selectedVilla.id}:${selectedVilla.reviewRequest?.id||"legacy"}`} villa={selectedVilla} busy={locked} onReview={review} plan={plans.find(p=>p.id===selectedVilla.packageId)} packageError={packageError} go={go} feedback={message}
         canSeePayments={permissions.includes("payments.review")} documentId={selection.document} onDocumentSelect={id=>changeSelection(selectedVilla.id,id)} onDocumentBusy={handleDocumentBusy} onMediaChanged={()=>setMediaRevision(value=>value+1)}/>}
       <div className="pending-queue-secondary">
